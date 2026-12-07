@@ -46,8 +46,11 @@
 
   // Live update (D20): never reloads by itself; shows a bar in a shadow root so
   // page styles do not leak in. Only on current-version paths.
+  // Print view (?_pa=print): no reload bar, no comment UI.
+  var printing = /[?&]_pa=print(&|$)/.test(location.search);
+
   rt.features.push(function () {
-    if (!rt.current || !window.EventSource) return;
+    if (printing || !rt.current || !window.EventSource) return;
     var host = null, text = null;
 
     function showBar(n) {
@@ -230,16 +233,25 @@
     });
   }
 
-  // Review mode: only with ?_pa=review and inside a frame (the gallery review view).
+  // Review mode: inside a frame (the gallery review view). It starts with
+  // ?_pa=review or with the first valid pa:anchors message from the parent, so
+  // it survives a link inside the frame that drops the query.
   rt.features.push(function () {
-    if (!/[?&]_pa=review(&|$)/.test(location.search) || window.parent === window) return;
-    selectionButton(function (anchor) {
-      window.parent.postMessage({ type: 'pa:select', anchor: anchor }, rt.origin);
-    });
+    if (printing || window.parent === window) return;
+    var on = false;
+    function enable() {
+      if (on) return;
+      on = true;
+      selectionButton(function (anchor) {
+        window.parent.postMessage({ type: 'pa:select', anchor: anchor }, rt.origin);
+      });
+    }
+    if (/[?&]_pa=review(&|$)/.test(location.search)) enable();
     window.addEventListener('message', function (e) {
       if (e.source !== window.parent || (rt.origin && e.origin !== rt.origin)) return;
       var d = e.data;
       if (!d || d.type !== 'pa:anchors' || !Array.isArray(d.anchors)) return;
+      enable();
       var m = textModel(), result = {}, ranges = [], here = pagePath();
       d.anchors.forEach(function (it) {
         if (!it || !it.anchor) return;
@@ -257,7 +269,7 @@
   // a panel (shadow DOM) listing all comments with reply and a form. Off = the
   // endpoint answers 403 and nothing is added to the page.
   rt.features.push(function () {
-    if (window.parent !== window || !window.fetch) return;
+    if (printing || window.parent !== window || !window.fetch) return;
     var path = '/_pa/comments/' + encodeURIComponent(rt.page);
     rt.req(path).then(function (res) {
       return res.ok ? res.json() : null;
