@@ -44,7 +44,7 @@ Show any `warnings` to the user (usually root-absolute URLs that will not work).
 ## Other commands
 
 Full table and JSON shapes: `references/cli.md`.
-Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
+Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
 
 ## Exit codes
 

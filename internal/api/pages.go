@@ -12,6 +12,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/auth"
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/stats"
 )
 
 func (a *API) listPages(w http.ResponseWriter, r *http.Request) {
@@ -23,6 +24,13 @@ func (a *API) listPages(w http.ResponseWriter, r *http.Request) {
 		f.Trashed = true
 	default:
 		invalid("invalid_state", "state must be active or trash").write(w)
+		return
+	}
+	switch s := q.Get("sort"); s {
+	case "", "updated", "views", "viewed":
+		f.Sort = s
+	default:
+		invalid("invalid_sort", "sort must be updated, views or viewed").write(w)
 		return
 	}
 	limit := 50
@@ -77,6 +85,52 @@ func (a *API) getPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.respondPage(w, r, http.StatusOK, p.ID)
+}
+
+// pageStats handles GET /pages/{slug}/stats?days=N.
+func (a *API) pageStats(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.loadPage(w, r)
+	if !ok {
+		return
+	}
+	days := 30
+	if s := r.URL.Query().Get("days"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > 365 {
+			invalid("invalid_days", "days must be 1-365").write(w)
+			return
+		}
+		days = n
+	}
+	ctx, now := r.Context(), a.deps.Now()
+	since := func(n int) (int64, error) {
+		return a.deps.DB.ViewsSince(ctx, p.ID, stats.Day(now.AddDate(0, 0, -(n-1))))
+	}
+	v7, err := since(7)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	v30, err := since(30)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	rows, err := a.deps.DB.ViewDays(ctx, p.ID, stats.Day(now.AddDate(0, 0, -(days-1))))
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	type dayOut struct {
+		Day     string `json:"day"`
+		Views   int64  `json:"views"`
+		Uniques int64  `json:"uniques"`
+	}
+	out := make([]dayOut, 0, len(rows))
+	for _, d := range rows {
+		out = append(out, dayOut{d.Day, d.Views, d.Uniques})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total": p.ViewsTotal, "views_7d": v7, "views_30d": v30, "days": out})
 }
 
 func (a *API) listVersions(w http.ResponseWriter, r *http.Request) {

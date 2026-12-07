@@ -13,6 +13,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/auth"
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
 var slugRe = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
@@ -148,7 +149,23 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	if !public {
 		h.Set("Vary", "Cookie")
 	}
-	s.serveFile(w, r, p, vf, status)
+	kind := runtime.KindPublic
+	switch {
+	case owner:
+		kind = runtime.KindOwner
+	case p.ShareMode == db.ShareLink:
+		kind = runtime.KindLink
+	case p.ShareMode == db.SharePassword:
+		kind = runtime.KindPassword
+	}
+	s.serveFile(w, r, p, vf, status, view{version: vnum, current: ver == 0, kind: kind})
+}
+
+// view describes what a /page/ request resolved to, for the runtime tag.
+type view struct {
+	version int64
+	current bool
+	kind    string // viewer kind for the page token
 }
 
 // resolve maps a sub-path to a version file (spec section 8): `/` is the entry,
@@ -187,7 +204,7 @@ func (s *Server) versionFile(ctx context.Context, versionID int64, name string) 
 	return f, err == nil, err
 }
 
-func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf db.VersionFile, status int) {
+func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf db.VersionFile, status int, v view) {
 	rc, _, err := s.deps.Blob.Open(r.Context(), blob.BlobKey(vf.BlobSHA256))
 	if err != nil {
 		s.fail(w, "open blob", err)
@@ -200,6 +217,38 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 		ct = "application/octet-stream"
 	}
 	h.Set("Content-Type", ct) // stored type; never sniffed
+	isHTML := runtime.IsHTML(ct)
+	if isHTML {
+		// From M4 HTML is always no-cache (it carries a fresh page token).
+		if p.ShareMode == db.SharePublic && v.kind != runtime.KindOwner {
+			h.Set("Cache-Control", "public, no-cache")
+		} else {
+			if p.ShareMode == db.SharePublic {
+				h.Add("Vary", "Cookie")
+			}
+			h.Set("Cache-Control", "private, no-cache")
+		}
+	}
+	if isHTML && s.deps.Config.Runtime && vf.Size <= runtime.MaxInjectBytes {
+		body, err := io.ReadAll(rc)
+		if err != nil {
+			s.fail(w, "read blob", err)
+			return
+		}
+		tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: v.version, Epoch: p.ShareEpoch, Kind: v.kind}, s.deps.Now())
+		body = runtime.Inject(body, runtime.Tag(runtime.TagParams{
+			Slug: p.Slug, Version: v.version, Current: v.current, Token: tok, Origin: s.deps.Config.PublicURL,
+		}))
+		h.Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(status)
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(body)
+		}
+		if status == http.StatusOK {
+			s.countView(r, p, isHTML)
+		}
+		return
+	}
 	if status != http.StatusOK {
 		h.Set("Content-Length", strconv.FormatInt(vf.Size, 10))
 		w.WriteHeader(status)
@@ -212,7 +261,16 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 	sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 	http.ServeContent(sw, r, "", time.Time{}, rc)
 	if sw.status == http.StatusOK {
-		s.touchViewed(r.Context(), p.ID)
+		s.countView(r, p, isHTML)
+	}
+}
+
+// countView runs for every 200 response under /page/: it throttles
+// last_viewed_at and, for HTML GET requests, counts a view (not assets, not HEAD).
+func (s *Server) countView(r *http.Request, p db.Page, isHTML bool) {
+	s.touchViewed(r.Context(), p.ID)
+	if s.deps.Stats != nil && isHTML && r.Method == http.MethodGet {
+		s.deps.Stats.Hit(p.ID, auth.ClientIP(r, s.deps.Config.TrustedProxies), r.UserAgent(), s.deps.Now())
 	}
 }
 
@@ -254,12 +312,21 @@ func (s *Server) denyRedirect(r *http.Request, p db.Page, now time.Time) string 
 // hasGrant checks the grant cookie: signature, page, share_epoch, expiry, and
 // that its kind is the one the current mode accepts.
 func (s *Server) hasGrant(r *http.Request, p db.Page, want string, now time.Time) bool {
+	if want == auth.GrantLink && linkExpired(p, now) {
+		return false
+	}
 	c, err := r.Cookie(auth.GrantCookieName(p.Slug, s.deps.Auth.Dev))
 	if err != nil {
 		return false
 	}
 	kind, ok := auth.VerifyGrant(s.deps.Config.SecretKey, c.Value, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch, now.Unix())
 	return ok && kind == want
+}
+
+// linkExpired reports whether a link-mode page's share link has expired
+// (spec section 17). The owner is never affected.
+func linkExpired(p db.Page, now time.Time) bool {
+	return p.ShareMode == db.ShareLink && p.ShareExpiresAt != nil && *p.ShareExpiresAt <= now.Unix()
 }
 
 func loginURL(slug string) string {

@@ -19,7 +19,8 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 | `pa versions <slug>` | version history | `{versions:[{number, created_at, account, size_bytes, current, ...}]}` |
 | `pa rollback <slug> --to N` | new version copied from N | `Version` |
 | `pa pull <slug> [--version N] [--out dir] [--force]` | download source; default out `./<slug>`; refuses a non-empty dir without `--force` | `{slug, version, out, files}` |
-| `pa share <slug> --private\|--link [--rotate]\|--password-stdin\|--public` | change share mode (exactly one) | `{mode, url, secret_url?}` |
+| `pa share <slug> --private\|--link [--rotate] [--expire 7d\|date\|never]\|--password-stdin\|--public` | change share mode (exactly one); `--expire` sets or clears the secret link's expiry (link mode only) | `{mode, url, secret_url?, share_expires_at?}` |
+| `pa stats <slug> [--days 30]` | view counts (HTML page loads, owner visits included; uniques are approximate) | `{total, views_7d, views_30d, days:[{day, views, uniques}]}` |
 | `pa expire <slug> <7d\|date\|never>` | set or clear expiry | `Page` |
 | `pa tag <slug> [--add x]... [--rm y]...` | edit tags | `Page` |
 | `pa open <slug>` | open in browser (prints URL if no browser) | `{url}` |
@@ -33,7 +34,7 @@ Server-side only: `pa serve`, `pa admin token create --label L`, `pa admin hash-
 ## Shapes
 
 Publish result / `Page` core fields:
-`slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at, warnings?`.
+`slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, share_expires_at?, expires_at, trashed_at, tags, account, updated_at, views_30d, views_total, last_viewed_at, warnings?`.
 `url` is `<server>/page/<slug>/`. `created:false` means nothing changed (exit 0).
 
 Share modes: `private` (owner only), `link` (secret URL), `password`, `public`.
@@ -41,6 +42,10 @@ Share modes: `private` (owner only), `link` (secret URL), `password`, `public`.
 Share and password on publish apply on the first publish; on later publishes only if given.
 
 Expire: `7d`, an RFC3339 date, or `never`.
+
+Link expiry (`pa share --link --expire ...`): after it passes, the secret URL shows "link expired" (410) and old viewer grants stop working. The owner is unaffected and can extend it. Changing to another share mode clears it; `--rotate` keeps it.
+
+Open pages show a bar "Version N is available. Reload" when a new version is published (no automatic reload).
 
 ## Exit codes
 

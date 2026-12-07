@@ -153,6 +153,9 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if shareChanged && patch.ShareMode != nil && *patch.ShareMode != db.ShareLink {
+		patch.ClearShareExpiresAt = true // switching away from link mode clears the link expiry
+	}
 	if never {
 		patch.ClearExpiresAt = true
 		t := true
@@ -254,7 +257,7 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 		ok, _ = normTags(ok)
 		pp.Tags = &ok
 	}
-	pageID, _, err := a.deps.DB.PublishVersion(ctx, pp)
+	pageID, newVer, err := a.deps.DB.PublishVersion(ctx, pp)
 	if errors.Is(err, db.ErrSlugTaken) {
 		auth.WriteError(w, http.StatusConflict, "conflict", "slug was taken concurrently")
 		return
@@ -270,6 +273,7 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	a.deps.Broker.Emit(pageID, newVer.Number)
 	a.writePublish(w, r, http.StatusCreated, pageID, true, warnings)
 }
 

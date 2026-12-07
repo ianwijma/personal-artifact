@@ -38,6 +38,9 @@ func (a *app) str(m map[string]any, k string) string {
 			}
 			return strings.Join(parts, ",")
 		}
+		if f, ok := v.(float64); ok {
+			return strconv.FormatFloat(f, 'f', -1, 64)
+		}
 		return fmt.Sprint(v)
 	}
 	return ""
@@ -300,7 +303,9 @@ func (a *app) rollback(args []string) error {
 
 func (a *app) share(args []string) error {
 	var private, link, pw, public, rotate bool
+	var expire string
 	pos, err := a.parse("share", args, func(fs *flag.FlagSet) {
+		fs.StringVar(&expire, "expire", "", "")
 		fs.BoolVar(&private, "private", false, "")
 		fs.BoolVar(&link, "link", false, "")
 		fs.BoolVar(&pw, "password-stdin", false, "")
@@ -325,6 +330,9 @@ func (a *app) share(args []string) error {
 	if rotate && !link {
 		return usageErr("--rotate only applies to --link")
 	}
+	if expire != "" && !link {
+		return usageErr("--expire only applies to --link")
+	}
 	body := map[string]any{}
 	switch {
 	case private:
@@ -333,6 +341,11 @@ func (a *app) share(args []string) error {
 		body["mode"] = "link"
 		if rotate {
 			body["rotate"] = true
+		}
+		if expire == "never" {
+			body["expire"] = nil
+		} else if expire != "" {
+			body["expire"] = expire
 		}
 	case public:
 		body["mode"] = "public"
@@ -352,6 +365,34 @@ func (a *app) share(args []string) error {
 			fmt.Fprintln(a.stdout, u)
 		} else {
 			fmt.Fprintf(a.stdout, "%s: %s\n", a.str(m, "mode"), a.str(m, "url"))
+		}
+	})
+}
+
+// stats handles `pa stats <slug> [--days 30]`.
+func (a *app) stats(args []string) error {
+	days := 30
+	pos, err := a.parse("stats", args, func(fs *flag.FlagSet) { fs.IntVar(&days, "days", 30, "") })
+	if err != nil {
+		return err
+	}
+	if err := a.need(1, pos); err != nil {
+		return err
+	}
+	if days < 1 || days > 365 {
+		return usageErr("--days must be 1-365")
+	}
+	m, err := a.callJSON("GET", pagePath(pos[0])+"/stats?days="+strconv.Itoa(days), nil)
+	if err != nil {
+		return err
+	}
+	return a.done(m, func() {
+		a.kv(m, "total", "views_7d", "views_30d")
+		ds, _ := m["days"].([]any)
+		for _, d := range ds {
+			if dm, ok := d.(map[string]any); ok {
+				fmt.Fprintf(a.stdout, "%s\t%s views\t%s uniques\n", a.str(dm, "day"), a.str(dm, "views"), a.str(dm, "uniques"))
+			}
 		}
 	})
 }

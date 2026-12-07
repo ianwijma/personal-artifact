@@ -214,6 +214,17 @@ func TestDetailsTrashRestore(t *testing.T) {
 	}
 	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "/_pa/s/alpha-page/") {
 		t.Errorf("secret URL not shown in link mode")
+	} else if !strings.Contains(body, "Link never expires") {
+		t.Errorf("link expiry state not shown")
+	}
+	if code := e.act(c, "PUT", "/api/v1/pages/alpha-page/share", `{"mode":"link","expire":"7d"}`); code != 200 {
+		t.Fatalf("share expire: %d", code)
+	}
+	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "Link expires") {
+		t.Errorf("link expiry not shown")
+	}
+	if _, body = e.get(c, "/?sort=views"); !strings.Contains(body, "<th>Views</th>") {
+		t.Errorf("views column missing: %q", body)
 	}
 
 	if code := e.act(c, "DELETE", "/api/v1/pages/alpha-page", ""); code != 200 {
