@@ -1,0 +1,21 @@
+{{define "login"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login - Personal Artifacts</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body class="login">
+<main>
+<h1>Personal Artifacts</h1>
+<p id="msg" role="alert"></p>
+<form method="post" action="/login" data-api="/login" data-method="POST" data-redirect-field="next">
+<input type="hidden" name="next" value="{{.Next}}">
+<label>Password <input type="password" name="password" autofocus required></label>
+<button type="submit">Log in</button>
+</form>
+</main>
+</body>
+</html>{{end}}

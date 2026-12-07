@@ -1,0 +1,123 @@
+package gallery
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// Subsets of the API's JSON shapes (internal/api) that the templates use.
+type pageView struct {
+	Slug          string   `json:"slug"`
+	URL           string   `json:"url"`
+	SecretURL     string   `json:"secret_url"`
+	Version       int64    `json:"version"`
+	Title         string   `json:"title"`
+	ShareMode     string   `json:"share_mode"`
+	ExpiresAt     *string  `json:"expires_at"`
+	TrashedAt     *string  `json:"trashed_at"`
+	TrashReason   string   `json:"trash_reason"`
+	Tags          []string `json:"tags"`
+	Account       string   `json:"account"`
+	UpdatedAt     string   `json:"updated_at"`
+	VersionsCount *int     `json:"versions_count"`
+}
+
+type versionView struct {
+	Number    int64  `json:"number"`
+	Kind      string `json:"kind"`
+	Title     string `json:"title"`
+	SizeBytes int64  `json:"size_bytes"`
+	FileCount int64  `json:"file_count"`
+	Account   string `json:"account"`
+	Current   bool   `json:"current"`
+	CreatedAt string `json:"created_at"`
+}
+
+type tokenView struct {
+	ID         int64   `json:"id"`
+	Label      string  `json:"label"`
+	Prefix     string  `json:"prefix"`
+	CreatedAt  string  `json:"created_at"`
+	LastUsedAt *string `json:"last_used_at"`
+	RevokedAt  *string `json:"revoked_at"`
+}
+
+func (g *Gallery) tokenList(r *http.Request) ([]tokenView, error) {
+	var out struct {
+		Tokens []tokenView `json:"tokens"`
+	}
+	err := g.api(r, "/api/v1/tokens", &out)
+	return out.Tokens, err
+}
+
+// list handles GET /: active pages with q, tag and account filters.
+func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := url.Values{"limit": {"200"}}
+	for _, k := range []string{"q", "tag", "account"} {
+		if v := strings.TrimSpace(q.Get(k)); v != "" {
+			f.Set(k, v)
+		}
+	}
+	var res struct {
+		Pages []pageView `json:"pages"`
+	}
+	if err := g.api(r, "/api/v1/pages?"+f.Encode(), &res); err != nil {
+		g.fail(w, err)
+		return
+	}
+	toks, err := g.tokenList(r)
+	if err != nil {
+		g.fail(w, err)
+		return
+	}
+	accounts := []string{"owner"}
+	for _, t := range toks {
+		accounts = append(accounts, t.Label)
+	}
+	g.render(w, http.StatusOK, "list", map[string]any{
+		"Nav": "pages", "Pages": res.Pages, "Accounts": accounts,
+		"Q": f.Get("q"), "Tag": f.Get("tag"), "Account": f.Get("account"),
+	})
+}
+
+// details handles GET /details/{slug}.
+func (g *Gallery) details(w http.ResponseWriter, r *http.Request) {
+	base := "/api/v1/pages/" + url.PathEscape(r.PathValue("slug"))
+	var p pageView
+	if err := g.api(r, base, &p); err != nil {
+		g.fail(w, err)
+		return
+	}
+	var vs struct {
+		Versions []versionView `json:"versions"`
+	}
+	if err := g.api(r, base+"/versions", &vs); err != nil {
+		g.fail(w, err)
+		return
+	}
+	g.render(w, http.StatusOK, "details", map[string]any{"Nav": "pages", "P": p, "Versions": vs.Versions})
+}
+
+// trash handles GET /trash.
+func (g *Gallery) trash(w http.ResponseWriter, r *http.Request) {
+	var res struct {
+		Pages []pageView `json:"pages"`
+	}
+	if err := g.api(r, "/api/v1/pages?state=trash&limit=200", &res); err != nil {
+		g.fail(w, err)
+		return
+	}
+	g.render(w, http.StatusOK, "trash", map[string]any{"Nav": "trash", "Pages": res.Pages})
+}
+
+// tokens handles GET /tokens.
+func (g *Gallery) tokens(w http.ResponseWriter, r *http.Request) {
+	toks, err := g.tokenList(r)
+	if err != nil {
+		g.fail(w, err)
+		return
+	}
+	g.render(w, http.StatusOK, "tokens", map[string]any{"Nav": "tokens", "Tokens": toks})
+}

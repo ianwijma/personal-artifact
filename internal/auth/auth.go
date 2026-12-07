@@ -113,6 +113,15 @@ func (a *Auth) OwnerFromRequest(r *http.Request) bool {
 	return a.ownerSession(nil, r)
 }
 
+// OwnerSession is OwnerFromRequest for gallery requests: it also renews the
+// sliding session cookie on w. Never call it on /page/ responses.
+func (a *Auth) OwnerSession(w http.ResponseWriter, r *http.Request) bool {
+	return a.ownerSession(w, r)
+}
+
+// SafeNext returns n when it is a same-site relative path, else "/".
+func SafeNext(n string) string { return safeNext(n) }
+
 // ownerSession is OwnerFromRequest; with a non-nil w it also re-sets the
 // session cookie when the session slid (at most hourly). Never pass w on
 // /page/ responses.

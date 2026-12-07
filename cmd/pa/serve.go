@@ -19,6 +19,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/content"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/gallery"
 	"github.com/ianwijma/personal-artifact/internal/server"
 	"github.com/ianwijma/personal-artifact/internal/sweeper"
 )
@@ -60,6 +61,7 @@ func runServe(args []string) error {
 	blobMu := &sync.RWMutex{}
 	apiSrv := api.New(api.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, BlobMu: blobMu})
 	cs := content.New(content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc})
+	gal := gallery.New(gallery.Deps{Auth: authSvc, API: apiSrv.Handler(), Logger: logger})
 	sw := sweeper.New(sweeper.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, BlobMu: blobMu})
 
 	if !cfg.PageSandbox {
@@ -76,9 +78,10 @@ func runServe(args []string) error {
 			Logger:    logger,
 			API:       apiSrv.Handler(),
 			Content:   cs.Handler(),
+			Gallery:   gal.Handler(),
 			Login:     authSvc.LoginHandler(),
-			LoginPage: authSvc.LoginPageHandler(),
-			Logout:    authSvc.LogoutHandler(),
+			LoginPage: gal.LoginPage(),
+			Logout:    gal.Logout(),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

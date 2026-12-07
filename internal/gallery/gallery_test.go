@@ -1,0 +1,259 @@
+package gallery_test
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"io"
+	"log/slog"
+	"mime/multipart"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ianwijma/personal-artifact/internal/api"
+	"github.com/ianwijma/personal-artifact/internal/auth"
+	"github.com/ianwijma/personal-artifact/internal/blob"
+	"github.com/ianwijma/personal-artifact/internal/config"
+	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/gallery"
+	"github.com/ianwijma/personal-artifact/internal/server"
+)
+
+const publicURL = "https://pa.example"
+
+type env struct {
+	t     *testing.T
+	ts    *httptest.Server
+	token string
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	d, err := db.Open(filepath.Join(t.TempDir(), "meta.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	hash, err := auth.HashPassword("hunter2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{
+		PublicURL: publicURL, SecretKey: bytes.Repeat([]byte("k"), 32), OwnerPassHash: hash,
+		SessionTTL: time.Hour, MaxUploadMB: 1, MaxFiles: 50, Dev: true,
+	}
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	a := auth.New(d, cfg)
+	apiH := api.New(api.Deps{Config: cfg, DB: d, Blob: blob.NewMem(), Logger: logger, Auth: a}).Handler()
+	g := gallery.New(gallery.Deps{Auth: a, API: apiH, Logger: logger})
+	ts := httptest.NewServer(server.New(server.Deps{
+		DB: d, Blob: blob.NewMem(), Logger: logger, API: apiH, Gallery: g.Handler(),
+		Login: a.LoginHandler(), LoginPage: g.LoginPage(), Logout: g.Logout(),
+	}))
+	t.Cleanup(ts.Close)
+	tok, err := auth.CreateToken(t.Context(), d, "laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &env{t: t, ts: ts, token: tok}
+}
+
+// publish creates a page through the API with the bearer token.
+func (e *env) publish(slug, title, tags string) {
+	e.t.Helper()
+	var arch bytes.Buffer
+	gz := gzip.NewWriter(&arch)
+	tw := tar.NewWriter(gz)
+	html := "<html><head><title>" + title + "</title></head><body>hi</body></html>"
+	_ = tw.WriteHeader(&tar.Header{Name: "index.html", Mode: 0o644, Size: int64(len(html)), Typeflag: tar.TypeReg})
+	_, _ = tw.Write([]byte(html))
+	tw.Close()
+	gz.Close()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("meta", `{"slug":"`+slug+`","title":"`+title+`","tags":[`+tags+`]}`)
+	fw, _ := mw.CreateFormFile("archive", "a.tar.gz")
+	_, _ = fw.Write(arch.Bytes())
+	mw.Close()
+	req, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/publish", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+e.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		e.t.Fatalf("publish %s: %d", slug, resp.StatusCode)
+	}
+}
+
+// client is a cookie-keeping client that does not follow redirects.
+func newClient() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func (e *env) login(c *http.Client) {
+	e.t.Helper()
+	resp, err := c.PostForm(e.ts.URL+"/login", url.Values{"password": {"hunter2"}})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 303 {
+		e.t.Fatalf("login: %d", resp.StatusCode)
+	}
+}
+
+func (e *env) get(c *http.Client, path string) (*http.Response, string) {
+	e.t.Helper()
+	resp, err := c.Get(e.ts.URL + path)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp, string(b)
+}
+
+// act sends a same-origin API call as the browser JS would.
+func (e *env) act(c *http.Client, method, path, body string) int {
+	e.t.Helper()
+	req, _ := http.NewRequest(method, e.ts.URL+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", publicURL)
+	resp, err := c.Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestRequiresLogin(t *testing.T) {
+	e := newEnv(t)
+	c := newClient()
+	for _, p := range []string{"/", "/details/x", "/trash", "/tokens"} {
+		resp, _ := e.get(c, p)
+		if resp.StatusCode != 302 || !strings.HasPrefix(resp.Header.Get("Location"), "/login?next=") {
+			t.Errorf("%s: %d %q", p, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+	resp, body := e.get(c, "/login?next=/trash")
+	if resp.StatusCode != 200 || !strings.Contains(body, `name="password"`) || !strings.Contains(body, `value="/trash"`) {
+		t.Errorf("login page: %d %q", resp.StatusCode, body)
+	}
+}
+
+func TestListFiltersAndHeaders(t *testing.T) {
+	e := newEnv(t)
+	e.publish("alpha-page", "Alpha Report", `"finance"`)
+	e.publish("beta-page", "Beta Notes", `"ideas"`)
+	c := newClient()
+	e.login(c)
+
+	resp, body := e.get(c, "/")
+	if resp.StatusCode != 200 || !strings.Contains(body, "Alpha Report") || !strings.Contains(body, "beta-page") ||
+		!strings.Contains(body, "laptop") {
+		t.Fatalf("list: %d %q", resp.StatusCode, body)
+	}
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.HasPrefix(csp, "default-src 'self'") {
+		t.Errorf("CSP: %q", csp)
+	}
+	if strings.Contains(body, "<script>") || strings.Contains(body, "style=") {
+		t.Errorf("inline script or style in list page")
+	}
+
+	_, body = e.get(c, "/?q=alpha")
+	if !strings.Contains(body, "Alpha Report") || strings.Contains(body, "Beta Notes") {
+		t.Errorf("q filter: %q", body)
+	}
+	_, body = e.get(c, "/?tag=ideas")
+	if strings.Contains(body, "Alpha Report") || !strings.Contains(body, "Beta Notes") {
+		t.Errorf("tag filter: %q", body)
+	}
+	_, body = e.get(c, "/?account=laptop")
+	if !strings.Contains(body, "Alpha Report") {
+		t.Errorf("account filter: %q", body)
+	}
+	_, body = e.get(c, "/?account=owner")
+	if strings.Contains(body, "Alpha Report") {
+		t.Errorf("account filter owner: %q", body)
+	}
+
+	for _, p := range []string{"/static/app.js", "/static/style.css"} {
+		if resp, _ := e.get(c, p); resp.StatusCode != 200 {
+			t.Errorf("%s: %d", p, resp.StatusCode)
+		}
+	}
+}
+
+func TestDetailsTrashRestore(t *testing.T) {
+	e := newEnv(t)
+	e.publish("alpha-page", "Alpha Report", `"finance"`)
+	c := newClient()
+	e.login(c)
+
+	resp, body := e.get(c, "/details/alpha-page")
+	if resp.StatusCode != 200 || !strings.Contains(body, "Alpha Report") || !strings.Contains(body, "Versions") {
+		t.Fatalf("details: %d %q", resp.StatusCode, body)
+	}
+	if resp, _ := e.get(c, "/details/nope"); resp.StatusCode != 404 {
+		t.Errorf("unknown page: %d", resp.StatusCode)
+	}
+
+	if code := e.act(c, "PUT", "/api/v1/pages/alpha-page/share", `{"mode":"link"}`); code != 200 {
+		t.Fatalf("share: %d", code)
+	}
+	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "/_pa/s/alpha-page/") {
+		t.Errorf("secret URL not shown in link mode")
+	}
+
+	if code := e.act(c, "DELETE", "/api/v1/pages/alpha-page", ""); code != 200 {
+		t.Fatalf("trash: %d", code)
+	}
+	if _, body = e.get(c, "/"); strings.Contains(body, "Alpha Report") {
+		t.Errorf("trashed page still listed")
+	}
+	if _, body = e.get(c, "/trash"); !strings.Contains(body, "alpha-page") || !strings.Contains(body, "Restore") {
+		t.Errorf("trash page: %q", body)
+	}
+	if code := e.act(c, "POST", "/api/v1/pages/alpha-page/restore", ""); code != 200 {
+		t.Fatalf("restore: %d", code)
+	}
+	if _, body = e.get(c, "/"); !strings.Contains(body, "Alpha Report") {
+		t.Errorf("restored page not listed")
+	}
+}
+
+func TestTokensAndLogout(t *testing.T) {
+	e := newEnv(t)
+	c := newClient()
+	e.login(c)
+	if code := e.act(c, "POST", "/api/v1/tokens", `{"label":"ci-box"}`); code != 201 {
+		t.Fatalf("create token: %d", code)
+	}
+	_, body := e.get(c, "/tokens")
+	if !strings.Contains(body, "ci-box") || !strings.Contains(body, "Revoke") {
+		t.Errorf("tokens page: %q", body)
+	}
+
+	resp, err := c.PostForm(e.ts.URL+"/logout", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 303 || resp.Header.Get("Location") != "/login" {
+		t.Errorf("logout: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if resp, _ := e.get(c, "/"); resp.StatusCode != 302 {
+		t.Errorf("after logout: %d", resp.StatusCode)
+	}
+}
