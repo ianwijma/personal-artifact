@@ -3,6 +3,7 @@ package gallery
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -26,6 +27,8 @@ type pageView struct {
 	ViewsTotal     int64   `json:"views_total"`
 	Views30d       int64   `json:"views_30d"`
 	LastViewedAt   *string `json:"last_viewed_at"`
+
+	ViewerComments bool `json:"viewer_comments"`
 }
 
 type versionView struct {
@@ -111,6 +114,36 @@ func (g *Gallery) details(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.render(w, http.StatusOK, "details", map[string]any{"Nav": "pages", "P": p, "Versions": vs.Versions})
+}
+
+// review handles GET /review/{slug}[?v=n]: the page in an iframe next to the
+// comment panel (static/review.js does the rest).
+func (g *Gallery) review(w http.ResponseWriter, r *http.Request) {
+	base := "/api/v1/pages/" + url.PathEscape(r.PathValue("slug"))
+	var p pageView
+	if err := g.api(r, base, &p); err != nil {
+		g.fail(w, err)
+		return
+	}
+	var vs struct {
+		Versions []versionView `json:"versions"`
+	}
+	if err := g.api(r, base+"/versions", &vs); err != nil {
+		g.fail(w, err)
+		return
+	}
+	seg, shown := url.PathEscape(p.Slug), p.Version
+	if n, err := strconv.ParseInt(r.URL.Query().Get("v"), 10, 64); err == nil {
+		for _, v := range vs.Versions {
+			if v.Number == n {
+				seg, shown = seg+"@"+strconv.FormatInt(n, 10), n
+			}
+		}
+	}
+	g.render(w, http.StatusOK, "review", map[string]any{
+		"Nav": "pages", "Wide": true, "P": p, "Versions": vs.Versions, "Shown": shown,
+		"Src": "/page/" + seg + "/?_pa=review",
+	})
 }
 
 // trash handles GET /trash.
