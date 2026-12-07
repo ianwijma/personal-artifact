@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<link rel="stylesheet" href="/_pa/assets/markdown.css">
+<link rel="stylesheet" href="/_pa/assets/chroma.css">
+</head>
+<body>
+<main>
+{{.Body}}
+</main>
+{{if .Mermaid}}<script src="/_pa/assets/{{.MermaidFile}}"></script>
+<script>mermaid.initialize({startOnLoad:true,theme:window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"default"});</script>
+{{end}}</body>
+</html>

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From Front Matter</title>
+<link rel="stylesheet" href="/_pa/assets/markdown.css">
+<link rel="stylesheet" href="/_pa/assets/chroma.css">
+</head>
+<body>
+<main>
+<h1 id="heading-ignored-for-title">Heading Ignored For Title</h1>
+<p>Body.</p>
+
+</main>
+</body>
+</html>

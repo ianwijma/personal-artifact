@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diagram</title>
+<link rel="stylesheet" href="/_pa/assets/markdown.css">
+<link rel="stylesheet" href="/_pa/assets/chroma.css">
+</head>
+<body>
+<main>
+<h1 id="diagram">Diagram</h1>
+<pre class="mermaid">graph TD
+  A[Start] --&gt; B{Ok?}
+</pre>
+
+</main>
+<script src="/_pa/assets/mermaid-11.4.1.min.js"></script>
+<script>mermaid.initialize({startOnLoad:true,theme:window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"default"});</script>
+</body>
+</html>
