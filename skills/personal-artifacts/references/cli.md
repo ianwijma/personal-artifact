@@ -13,7 +13,7 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 |---|---|---|
 | `pa login --server URL` | token from stdin, checks whoami, saves config | `{server, token_label}` |
 | `pa whoami` | check server and token | `{server, token_label}` |
-| `pa publish <file\|dir> [--slug s] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin]` | tar.gz upload; skips `.git/` and `.DS_Store`; a single file is packed under its base name | Publish result (+ `warnings`) |
+| `pa publish <file\|dir> [--id id] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin]` | no `--id` creates a new page (server gives the ID, in `slug`); `--id` updates that page (unknown id: exit 4); `--slug` is a usage error; tar.gz upload; skips `.git/` and `.DS_Store`; a single file is packed under its base name | Publish result (+ `warnings`) |
 | `pa list [--q text] [--tag t] [--account a] [--trash] [--limit n]` | list pages | `{pages:[Page], next_cursor}` |
 | `pa info <slug>` | one page | `Page` |
 | `pa versions <slug>` | version history | `{versions:[{number, created_at, account, size_bytes, current, ...}]}` |
@@ -50,7 +50,7 @@ Server-side only: `pa serve`, `pa admin token create --label L`, `pa admin hash-
 
 Publish result / `Page` core fields:
 `slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, share_expires_at?, expires_at, trashed_at, tags, account, updated_at, views_30d, views_total, last_viewed_at, warnings?`.
-`url` is `<server>/page/<slug>/`. `created:false` means nothing changed (exit 0).
+`url` is `<server>/page/<slug>/`. `created:false` means no new version (exit 0); a change of only title, tags or expiry still updates the page.
 
 Share modes: `private` (owner only), `link` (secret URL), `password`, `public`.
 `--share` on publish takes one of these; `password` needs `--password-stdin`.

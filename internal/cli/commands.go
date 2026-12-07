@@ -115,11 +115,12 @@ func (a *app) whoami(args []string) error {
 }
 
 func (a *app) publish(args []string) error {
-	var slug, title, expire, share string
+	var id, oldSlug, title, expire, share string
 	var tags stringList
 	var pwStdin bool
 	pos, err := a.parse("publish", args, func(fs *flag.FlagSet) {
-		fs.StringVar(&slug, "slug", "", "")
+		fs.StringVar(&id, "id", "", "")
+		fs.StringVar(&oldSlug, "slug", "", "")
 		fs.StringVar(&title, "title", "", "")
 		fs.Var(&tags, "tag", "")
 		fs.StringVar(&expire, "expire", "", "")
@@ -132,9 +133,12 @@ func (a *app) publish(args []string) error {
 	if err := a.need(1, pos); err != nil {
 		return err
 	}
+	if oldSlug != "" {
+		return usageErr("--slug is gone: the server gives the page ID; to update a page pass --id <id>")
+	}
 	meta := map[string]any{}
-	if slug != "" {
-		meta["slug"] = slug
+	if id != "" {
+		meta["id"] = id
 	}
 	if title != "" {
 		meta["title"] = title

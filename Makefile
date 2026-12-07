@@ -26,7 +26,6 @@ lint:
 image:
 	docker build -t personal-artifacts:$(VERSION) --build-arg VERSION=$(VERSION) .
 
-# fail line is temporary (60 MB), see Q3 in docs/open-questions.md
 image-size:
 	@b=$$(docker image inspect personal-artifacts:$(VERSION) --format '{{.Size}}'); mb=$$((b/1000000)); \
 	echo "image size: $$mb MB"; \

@@ -9,7 +9,7 @@ func TestData(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
 	write(t, filepath.Join(root, "p.md"), "# One\n")
-	e.ok("", "publish", filepath.Join(root, "p.md"), "--slug", "pg")
+	e.pub("pg", filepath.Join(root, "p.md"))
 
 	if m := e.ok(`{"a":[1,2]}`, "data", "pg", "set", "cfg", "--value-stdin"); m["key"] != "cfg" {
 		t.Fatalf("set: %v", m)

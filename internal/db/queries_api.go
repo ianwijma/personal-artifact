@@ -188,8 +188,9 @@ func (d *DB) PublishVersion(ctx context.Context, p PublishParams) (int64, Versio
 func (d *DB) RestoreTrashedPage(ctx context.Context, id int64) error {
 	res, err := d.ExecContext(ctx,
 		`UPDATE pages SET expires_at = CASE WHEN trash_reason = 'expired' THEN NULL ELSE expires_at END,
+		   last_viewed_at = CASE WHEN trash_reason = 'idle' THEN ? ELSE last_viewed_at END,
 		   trashed_at = NULL, trash_reason = NULL, updated_at = ?
-		 WHERE id = ? AND trashed_at IS NOT NULL`, now(), id)
+		 WHERE id = ? AND trashed_at IS NOT NULL`, now(), now(), id)
 	if err != nil {
 		return err
 	}

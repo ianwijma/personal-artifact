@@ -9,7 +9,7 @@ func TestStatsAndShareExpire(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
 	write(t, filepath.Join(root, "p.md"), "# One\n")
-	e.ok("", "publish", filepath.Join(root, "p.md"), "--slug", "pg")
+	e.pub("pg", filepath.Join(root, "p.md"))
 
 	m := e.ok("", "stats", "pg", "--days", "7")
 	if m["total"] != float64(0) || m["views_7d"] != float64(0) || m["views_30d"] != float64(0) {

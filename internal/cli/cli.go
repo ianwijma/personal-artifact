@@ -26,7 +26,7 @@ server commands:
 client commands:
   login --server URL          read a token from stdin, check it, save config
   whoami
-  publish <file|dir> [--slug s] [--title t] [--tag x]... [--expire 7d|date|never]
+  publish <file|dir> [--id id] [--title t] [--tag x]... [--expire 7d|date|never]
                      [--share mode] [--password-stdin]
   list [--q] [--tag] [--account] [--trash] [--limit]
   info <slug>

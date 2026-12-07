@@ -105,7 +105,40 @@ func targz(t *testing.T, files map[string]string) []byte {
 	return buf.Bytes()
 }
 
+// publish keeps the old test shape: meta "slug" names a page. The server gives
+// the ID now, so create without it and rename the row; update by id.
 func (e *env) publish(meta any, archive []byte) (int, map[string]any) {
+	e.t.Helper()
+	mm, ok := meta.(map[string]any)
+	if !ok || mm["slug"] == nil {
+		return e.publishRaw(meta, archive)
+	}
+	slug := mm["slug"].(string)
+	cp := map[string]any{}
+	for k, v := range mm {
+		if k != "slug" {
+			cp[k] = v
+		}
+	}
+	if _, err := e.db.GetPageBySlug(e.t.Context(), slug); err == nil {
+		cp["id"] = slug
+		return e.publishRaw(cp, archive)
+	}
+	code, m := e.publishRaw(cp, archive)
+	if code == 201 {
+		got, _ := m["slug"].(string)
+		if _, err := e.db.ExecContext(e.t.Context(), `UPDATE pages SET slug = ? WHERE slug = ?`, slug, got); err != nil {
+			e.t.Fatal(err)
+		}
+		m["slug"] = slug
+		if u, _ := m["url"].(string); u != "" {
+			m["url"] = strings.Replace(u, "/page/"+got+"/", "/page/"+slug+"/", 1)
+		}
+	}
+	return code, m
+}
+
+func (e *env) publishRaw(meta any, archive []byte) (int, map[string]any) {
 	e.t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -149,9 +182,15 @@ func TestPublishIdempotencyAndList(t *testing.T) {
 	if code != 201 || m["version"] != float64(2) {
 		t.Fatalf("%d %v", code, m)
 	}
-	// Same content as v2 with a meta change (title): new version.
-	code, m = e.publish(map[string]any{"slug": "demo", "title": "Renamed"}, targz(t, map[string]string{"index.html": helloHTML + "<!--2-->"}))
-	if code != 201 || m["version"] != float64(3) || m["title"] != "Renamed" {
+	// Same content as v2 with a meta change (title, expire): page updated, no new version.
+	v2 := targz(t, map[string]string{"index.html": helloHTML + "<!--2-->"})
+	code, m = e.publish(map[string]any{"slug": "demo", "title": "Renamed", "expire": "7d"}, v2)
+	if code != 200 || m["created"] != false || m["version"] != float64(2) || m["title"] != "Renamed" || m["expires_at"] == nil {
+		t.Fatalf("%d %v", code, m)
+	}
+	// Retrying the same meta changes nothing and makes no version.
+	code, m = e.publish(map[string]any{"slug": "demo", "title": "Renamed", "expire": "7d"}, v2)
+	if code != 200 || m["version"] != float64(2) {
 		t.Fatalf("%d %v", code, m)
 	}
 	// Random slug.
@@ -176,11 +215,11 @@ func TestPublishIdempotencyAndList(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	code, m = e.json("GET", "/api/v1/pages/demo", nil)
-	if code != 200 || m["versions_count"] != float64(3) || len(m["tags"].([]any)) != 2 {
+	if code != 200 || m["versions_count"] != float64(2) || len(m["tags"].([]any)) != 2 {
 		t.Fatalf("%d %v", code, m)
 	}
 	code, m = e.json("GET", "/api/v1/pages/demo/versions", nil)
-	if vs := m["versions"].([]any); code != 200 || len(vs) != 3 || vs[0].(map[string]any)["current"] != true {
+	if vs := m["versions"].([]any); code != 200 || len(vs) != 2 || vs[0].(map[string]any)["current"] != true {
 		t.Fatalf("%d %v", code, m)
 	}
 
@@ -204,8 +243,14 @@ func TestPublishErrors(t *testing.T) {
 	e := newEnv(t)
 	good := targz(t, map[string]string{"index.html": helloHTML})
 
-	if code, m := e.publish(map[string]any{"slug": "Bad_Slug"}, good); code != 422 || errCode(m) != "invalid_slug" {
+	if code, m := e.publishRaw(map[string]any{"slug": "chosen"}, good); code != 422 || errCode(m) != "invalid_meta" {
 		t.Fatalf("%d %v", code, m)
+	}
+	if code, m := e.publishRaw(map[string]any{"id": "nope"}, good); code != 404 || errCode(m) != "not_found" {
+		t.Fatalf("%d %v", code, m)
+	}
+	if _, err := e.db.GetPageBySlug(t.Context(), "nope"); err == nil {
+		t.Fatal("unknown id must not create a page")
 	}
 	if code, m := e.publish(map[string]any{"tags": []string{"BAD"}}, good); code != 422 || errCode(m) != "invalid_tags" {
 		t.Fatalf("%d %v", code, m)
@@ -277,6 +322,30 @@ func TestPatchRollbackFlow(t *testing.T) {
 	// Rolled-back version 3 has the manifest of v1: re-publish of v1 content is unchanged.
 	if code, m = e.publish(map[string]any{"slug": "p"}, targz(t, map[string]string{"index.html": helloHTML})); code != 200 {
 		t.Fatalf("%d %v", code, m)
+	}
+}
+
+func TestRestoreIdleResetsIdleClock(t *testing.T) {
+	e := newEnv(t)
+	e.publish(map[string]any{"slug": "i"}, targz(t, map[string]string{"index.html": helloHTML}))
+	old := time.Now().AddDate(0, 0, -90).Unix()
+	if _, err := e.db.ExecContext(t.Context(), `UPDATE pages SET last_viewed_at = ?, trashed_at = ?, trash_reason = 'idle' WHERE slug = 'i'`, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if code, m := e.json("POST", "/api/v1/pages/i/restore", nil); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	p, _ := e.db.GetPageBySlug(t.Context(), "i")
+	if p.TrashedAt != nil || p.LastViewedAt == nil || *p.LastViewedAt < time.Now().Unix()-60 {
+		t.Fatalf("last_viewed_at not reset: %+v", p)
+	}
+	// A manual trash keeps its last_viewed_at.
+	if _, err := e.db.ExecContext(t.Context(), `UPDATE pages SET last_viewed_at = ?, trashed_at = ?, trash_reason = 'manual' WHERE slug = 'i'`, old, old); err != nil {
+		t.Fatal(err)
+	}
+	e.json("POST", "/api/v1/pages/i/restore", nil)
+	if p, _ = e.db.GetPageBySlug(t.Context(), "i"); p.LastViewedAt == nil || *p.LastViewedAt != old {
+		t.Fatalf("manual restore changed last_viewed_at: %+v", p)
 	}
 }
 

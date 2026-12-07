@@ -12,7 +12,7 @@ func TestComments(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
 	write(t, filepath.Join(root, "p.md"), "# One\n")
-	e.ok("", "publish", filepath.Join(root, "p.md"), "--slug", "pg")
+	e.pub("pg", filepath.Join(root, "p.md"))
 
 	m := e.ok("note one", "comments", "add", "pg", "--body-stdin")
 	if m["author_kind"] != "agent" || m["author_label"] != "laptop" || m["body"] != "note one" || m["state"] != "open" {
@@ -95,7 +95,7 @@ func TestShareCommentsFlag(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
 	write(t, filepath.Join(root, "p.md"), "# One\n")
-	e.ok("", "publish", filepath.Join(root, "p.md"), "--slug", "pg")
+	e.pub("pg", filepath.Join(root, "p.md"))
 	e.ok("", "share", "pg", "--link")
 
 	m := e.ok("", "share", "pg", "--comments", "on")

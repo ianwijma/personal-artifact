@@ -10,7 +10,7 @@ func TestSecret(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
 	write(t, filepath.Join(root, "p.md"), "# One\n")
-	e.ok("", "publish", filepath.Join(root, "p.md"), "--slug", "pg")
+	e.pub("pg", filepath.Join(root, "p.md"))
 
 	const val = "sk-cli-secret-1234"
 	code, out, errOut := e.pa(val+"\n", "--json", "secret", "set", "gh", "--upstream", "https://api.example.com/v1",
