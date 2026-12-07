@@ -14,6 +14,7 @@ FAILS=0
 
 cleanup() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker volume rm "$NAME-data" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -43,7 +44,7 @@ echo "== start container on port $PORT"
 SECRET_KEY="$(head -c 32 /dev/urandom | base64)"
 HASH="$(printf 'e2e-owner-pw' | docker run --rm -i "$IMAGE" admin hash-password)"
 docker run -d --name "$NAME" -p "$PORT:8080" \
-  --tmpfs /data:uid=65532,gid=65532,mode=0755 \
+  -v "$NAME-data:/data" \
   -e PA_DEV=1 -e PA_PUBLIC_URL="$BASE" \
   -e PA_SECRET_KEY="$SECRET_KEY" -e PA_OWNER_PASSWORD_HASH="$HASH" \
   "$IMAGE" >/dev/null
@@ -160,8 +161,8 @@ echo "== runtime (M4)"
 check "runtime: script tag injected into HTML" body_has "data-pa-page=\"$ID_SITE\"" "$BASE/page/$ID_SITE/"
 check "runtime: tag injected once" test "$(curl -s "$BASE/page/$ID_SITE/" | grep -o '/_pa/assets/runtime-' | wc -l)" = "1"
 check "runtime: CSS not modified" bash -c '! curl -s "$1" | grep "data-pa-page" >/dev/null' _ "$BASE/page/$ID_SITE/app.css"
-check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-8.js")" = "200"
-check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-8.js"
+check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-9.js")" = "200"
+check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-9.js"
 J="$(pa share $ID_SITE --link --expire 7d --json)"
 check "share expire: share_expires_at set" test "$(jq -r '.share_expires_at // empty' <<<"$J")" != ""
 
@@ -194,7 +195,7 @@ echo "== page services (M7)"
 printf '{"n":1}' | pa data $ID_SITE set k1 --value-stdin --json >/dev/null
 J="$(pa data $ID_SITE get k1 --json)"
 check "data: set then get round trip" test "$(jq -r .value.n <<<"$J")" = "1"
-check "data: runtime has pa.data" body_has "pa.data" "$BASE/_pa/assets/runtime-8.js"
+check "data: runtime has pa.data" body_has "pa.data" "$BASE/_pa/assets/runtime-9.js"
 printf 'e2e-secret-value' | pa secret set e2e-key --upstream https://example.com --header "Authorization: Bearer {{value}}" --value-stdin --json >/dev/null
 J="$(pa secret list --json)"
 check "secret: list has the name" jq -e '.secrets[] | select(.name=="e2e-key")' <<<"$J"

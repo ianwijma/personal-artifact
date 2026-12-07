@@ -23,7 +23,7 @@ docker run -d -p 8080:8080 -v pa-data:/data \
 
 The image appears on ghcr.io after the first tagged release. Until then build it locally with `make image` (tag `personal-artifacts:dev`).
 
-The image runs as UID 65532; the `/data` volume must be writable by it.
+The image runs as UID 65532. A fresh named volume mounted at `/data` gets that ownership automatically. A bind mount must be writable by UID 65532.
 Use `-e PA_DEV=1` with an `http://` public URL for local tests only.
 
 ## Bootstrap

@@ -8,7 +8,7 @@ One shared key-value store per page, shared by all versions of the page and by e
 
 ```js
 await pa.data.set('todo:1', { text: 'buy milk', done: false }); // any JSON value
-const v = await pa.data.get('todo:1');       // the value, or undefined if the key does not exist
+const v = await pa.data.get('todo:1');       // the value, or undefined if the key does not exist (no console error)
 const rows = await pa.data.list('todo:');    // [{key, value, updated_at}] sorted by key; prefix optional
 await pa.data.delete('todo:1');
 ```

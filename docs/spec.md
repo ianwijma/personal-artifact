@@ -507,7 +507,7 @@ Gate for each task: `go vet ./...`, `go test ./...`, `gofmt` clean.
 Base for live update, comments, data store and proxy.
 
 - Injection: when `PA_RUNTIME=true`, every `text/html` response under `/page/` gets one tag right after `<head>` (else prepended):
-  `<script src="/_pa/assets/runtime-<ver>.js" data-pa-page="<id>" data-pa-version="<n>" data-pa-current="true|false" data-pa-token="<token>" data-pa-origin="<PA_PUBLIC_URL>"></script>`.
+  `<script src="/_pa/assets/runtime-<ver>.js" data-pa-page="<id>" data-pa-version="<n>" data-pa-current="true|false" data-pa-token="<token>" data-pa-origin="<PA_PUBLIC_URL>" data-pa-comments="true|false"></script>`. `data-pa-comments` is `true` only when the page's `viewer_comments` setting is on; the runtime skips the viewer comment UI and its requests otherwise.
   HTML over 10 MB is served without injection.
 - Page token: HMAC-signed `{page_id, version, share_epoch, viewer_kind (owner/link/password/public), exp (PA_PAGE_TOKEN_TTL)}`, base64url. Minted only after the access check passed. Rejected on bad signature, expiry, epoch mismatch or trashed page.
 - Runtime endpoints (`/_pa/live`, `/_pa/data`, `/_pa/proxy`, `/_pa/comments`): auth = `Authorization: PA-Page <token>` (`?t=` only for SSE). Cookies ignored. CORS `Access-Control-Allow-Origin: *`, no credentials, allowed headers `Authorization, Content-Type, If-Match`, `OPTIONS` preflight 204, max-age 600.

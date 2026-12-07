@@ -23,7 +23,7 @@ var tokRe = regexp.MustCompile(`data-pa-token="([^"]+)"`)
 
 func TestRuntimeInjection(t *testing.T) {
 	e := runtimeEnv(t)
-	e.seed("pub", db.SharePublic, map[string]string{
+	p := e.seed("pub", db.SharePublic, map[string]string{
 		"index.html": "<html><head><title>t</title></head><body>x</body></html>",
 		"app.js":     "var a = '<head>';",
 	})
@@ -34,11 +34,18 @@ func TestRuntimeInjection(t *testing.T) {
 		t.Fatalf("html: %d %q", rec.Code, body)
 	}
 	if !strings.Contains(body, "<head><script src=\""+runtime.AssetPath+`" data-pa-page="pub" data-pa-version="1" data-pa-current="true"`) ||
-		!strings.Contains(body, `data-pa-origin="https://pa.example"></script><title>`) {
+		!strings.Contains(body, `data-pa-origin="https://pa.example" data-pa-comments="false"></script><title>`) {
 		t.Errorf("tag not right after <head>: %q", body)
 	}
 	if cc := rec.Header().Get("Cache-Control"); cc != "public, no-cache" || rec.Header().Get("Etag") != "" {
 		t.Errorf("html headers: cc=%q etag=%q", cc, rec.Header().Get("Etag"))
+	}
+	on := true
+	if err := e.db.UpdatePage(t.Context(), p.ID, db.PagePatch{ViewerComments: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(e.get("/page/pub/").Body.String(), `data-pa-comments="true"`) {
+		t.Error("viewer comments on must say data-pa-comments=true")
 	}
 	if strings.Contains(e.get("/page/pub@1/").Body.String(), `data-pa-current="true"`) {
 		t.Error("version path must say data-pa-current=false")
