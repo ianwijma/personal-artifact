@@ -29,7 +29,7 @@ const AssetPath = "/_pa/assets/runtime-" + Version + ".js"
 
 // Print view assets (M6); bump PrintVersion when print.js or print.css change.
 const (
-	PrintVersion = "1"
+	PrintVersion = "2"
 	PrintJSPath  = "/_pa/assets/print-" + PrintVersion + ".js"
 	PrintCSSPath = "/_pa/assets/print-" + PrintVersion + ".css"
 )
