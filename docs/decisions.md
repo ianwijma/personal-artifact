@@ -30,4 +30,7 @@ Append only.
 | D25 | 2026-12-07 | The owner's own visits count as views. | docs/spec.md |
 | D26 | 2026-12-07 | With viewer comments on, share-link viewers see all comments and can reply. | docs/spec.md |
 | D27 | 2026-12-07 | Goal: reach an MVP as fast as possible with all milestones (M1-M7) implemented, so we can start using and testing it. Speed to a working whole comes before polish. | — |
+| D28 | 2026-12-07 | Page identity: creating a page never takes a chosen ID; the server always returns a new random page ID. Updating an existing page needs that ID passed explicitly. Title, tags and files can all change under it. A change of only title, tags or expiry updates the page and makes no new version. (User: "when you create a page, you get an ID back. If you want to update an existing page, you need to pass the ID. The rest can all change.") | docs/spec.md, skill, README |
+| D29 | 2026-12-07 | Restoring a page that was trashed for being idle resets its idle clock (`last_viewed_at` = now). | docs/spec.md |
+| D30 | 2026-12-07 | Docker image size: fail line is 60 MB (was 40 MB). S3 support stays (D7). | docs/spec.md |
 | D18 | 2026-12-07 | Every feature in the report's features table is in scope for the product (Core, Next and Later rows alike), so the product is complete. | docs/report.html, docs/spec.md |

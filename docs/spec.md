@@ -38,7 +38,7 @@ Out of scope (decided): MCP server (D8), OIDC (D5), per-page sub-addresses or wi
 | `/api/v1/...` | JSON API |
 | everything else | gallery UI, login, `/review/<id>` (M5), `/healthz`, `/readyz`, `/static/` |
 
-- Page `<id>` = the page slug (`--slug`, or random when not given).
+- Page `<id>` = the page slug column. The server always gives a new page its random ID (D28); callers cannot choose one.
 - SQLite (`modernc.org/sqlite`, WAL mode) for metadata on the PVC.
 - Blob storage behind one interface (`gocloud.dev/blob`): file or S3.
 - Background sweeper goroutine (expiry, trash purge, blob GC, DB backup).
@@ -106,7 +106,7 @@ Rules:
 - `manifest_hash` = sha256 of sorted `path\0sha256\n` lines of all files.
 - Secret-link token is not stored: `secret = base32(HMAC(PA_SECRET_KEY, "link|" + page_id + "|" + share_epoch))[:26]`. Rotate = bump `share_epoch`.
 - Bumping `share_epoch` (any share change) invalidates all viewer grants for the page.
-- Slug (= page id in URLs): `^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`. Random slug when none given: 8 chars `[a-z0-9]`.
+- Slug column (= page ID in URLs, D28): always server-given, 8 random chars `[a-z0-9]` (retry on collision). Callers cannot choose it; no migration or rename.
 
 Blob layout in storage: `blobs/sha256/<aa>/<full-hash>`; backups: `backups/meta-<yyyymmddThhmmss>.sqlite`.
 
@@ -150,11 +150,13 @@ Added by later milestones (same auth rules):
 | M7 | `GET/POST /api/v1/secrets`, `PUT/DELETE /api/v1/secrets/{name}` | `{name, value?, upstream_base, inject_kind, inject_name, inject_template, rate_per_min}` | secret metadata; value never returned |
 | M7 | `PUT/DELETE /api/v1/secrets/{name}/pages/{slug}` | | attach/detach secret to a page |
 
-Publish `meta`: `{slug?, title?, tags?[], expire?: "7d"|"<RFC3339>"|"never", share?: mode, password?}`.
+Publish `meta`: `{id?, title?, tags?[], expire?: "7d"|"<RFC3339>"|"never", share?: mode, password?}` (D28).
+- No `id`: create a new page with a new server-given random ID. `id`: update that page; unknown id `404 not_found` (never creates).
+- A `slug` field in meta is rejected: `422 invalid_meta` (use `id`).
 - `share`/`password` apply on first publish; on later publishes only if present.
 - `expire`/`tags`/`title` apply when present.
-- Same slug + same `manifest_hash` as current version and no meta change: no new version, `200`, `created:false` (retry safe).
-- Slug in trash: `409 slug_trashed`.
+- Same `manifest_hash` as the current version: no new version, `200`, `created:false` (retry safe). If title, tags, expire or share differ, the page fields are updated (still no new version).
+- Page in trash: `409 slug_trashed`.
 - Archive limits: `PA_MAX_UPLOAD_MB` (413 `too_large`), `PA_MAX_FILES` (422), path rules (422 `invalid_archive`).
 
 Publish result / `Page` core fields: `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at`. `url` = `PA_PUBLIC_URL/page/<slug>/`.
@@ -306,7 +308,7 @@ Runs at start and every `PA_SWEEP_INTERVAL` (1h). Each step in its own transacti
 | Backup | every `PA_BACKUP_INTERVAL` (6h): `VACUUM INTO` temp file, `Put` to `backups/`, keep newest `PA_BACKUP_KEEP` (14) |
 
 - `last_viewed_at` written at most once per hour per page (in-memory throttle), on any 200 from `/page/`.
-- Restore clears `trashed_at`/`trash_reason`; if reason was `expired`, also clears `expires_at`.
+- Restore clears `trashed_at`/`trash_reason`; if reason was `expired`, also clears `expires_at`; if reason was `idle`, also sets `last_viewed_at = now` (D29), so the idle clock restarts.
 - `pa publish --expire never` sets `expires_at=NULL` and `idle_exempt=1`.
 
 ---
@@ -321,7 +323,7 @@ Global flags: `--server URL` (env `PA_SERVER`), `--token` (env `PA_TOKEN`), `--j
 |---|---|---|
 | `pa login --server URL` | reads token from stdin, checks `whoami`, saves config | `{server, token_label}` |
 | `pa whoami` | | `{server, token_label}` |
-| `pa publish <file\|dir> [--slug s] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin]` | tar.gz pack (skips `.git/`, `.DS_Store`), upload | Publish result (+ `warnings`) |
+| `pa publish <file\|dir> [--id id] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin]` | no `--id` creates a page (server gives the ID, returned as `slug`); `--id` updates it; `--slug` is a usage error (exit 2, hint to use `--id`); tar.gz pack (skips `.git/`, `.DS_Store`), upload | Publish result (+ `warnings`) |
 | `pa list [--q] [--tag] [--account] [--trash] [--limit]` | | `{pages:[...]}` |
 | `pa info <slug>` | | `Page` |
 | `pa versions <slug>` | | `{versions:[...]}` |
@@ -372,7 +374,7 @@ Exit codes:
 | 6 | invalid input | 413, 422 |
 | 7 | server unreachable | network error, 502-504, 429 after retries |
 
-- Retries: 3 tries with backoff on network errors, 429, 502-504. Publish retry is safe (idempotent by manifest hash).
+- Retries: 3 tries with backoff on network errors, 429, 502-504. Publish retry on a lost reply or 502-504 is safe only with `--id` (idempotent by manifest hash); a create (no `--id`) retries only on 429.
 
 ---
 
@@ -418,7 +420,7 @@ Startup fails fast with a clear message on any invalid or missing required value
 Dockerfile (multi-stage):
 - Build: `golang:<pinned>-alpine`, `CGO_ENABLED=0`, `-trimpath -ldflags "-s -w -X main.version=..."`.
 - Run: `gcr.io/distroless/static-debian12:nonroot`, UID 65532, `ENTRYPOINT ["/pa"]`, `CMD ["serve"]`, `EXPOSE 8080`.
-- Target size < 30 MB (check fails above 40 MB). Platforms: linux/amd64, linux/arm64.
+- Target size < 30 MB (check fails above 60 MB, D30). Platforms: linux/amd64, linux/arm64.
 
 Helm chart `deploy/helm/personal-artifacts`:
 
@@ -456,11 +458,11 @@ Each milestone that adds CLI commands also updates the skill and `references/cli
 SKILL.md content rules:
 - Trigger (D14): only when the user explicitly asks to publish to their own server ("my artifacts", "homelab", "pa"). It does not replace the built-in Artifact tool; the description must say so.
 - Always `--json`; parse `url`; report the URL to the user.
-- Always pass `--slug` for anything that may be updated later; reuse the slug to publish a new version.
+- The page ID is server-given (the agent cannot choose it): keep the returned `slug` and pass `--id <id>` to update a page. A change of only title, tags or expiry makes no new version (D28).
 - Page rules: relative asset paths only; scripts only from the allowed CDNs, fonts from Google Fonts; wrap browser storage in try/catch; outside images, media and fetch/XHR to outside sites are allowed (https only).
 - Never put secrets in argv; use `--password-stdin`.
 - On exit 3, run `pa whoami` once, then tell the user to run `pa login`.
-- M5: when the user says they left feedback, run `pa comments <slug> --state open --json`, change the page, republish to the same slug, then `pa comments reply` and `resolve` per comment.
+- M5: when the user says they left feedback, run `pa comments <slug> --state open --json`, change the page, republish with `--id <slug>`, then `pa comments reply` and `resolve` per comment.
 - M7: pages that need an API key use `window.pa.fetch("<secret-name>", path, init)`; never put keys in page files, argv or chat. Secret values come from the user via `pa secret set ... --value-stdin`.
 - Exit code table and what to do for each.
 - Keep SKILL.md under ~120 lines; details in `references/`.

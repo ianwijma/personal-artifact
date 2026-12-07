@@ -26,6 +26,23 @@ type env struct {
 	token  string
 	config string
 	server string
+	d      *db.DB
+}
+
+// pub publishes file as the page named slug (JSON result). The server gives
+// the ID, so a new page is created and its row renamed; an existing one is updated by --id.
+func (e *env) pub(slug, file string, extra ...string) map[string]any {
+	e.t.Helper()
+	if _, err := e.d.GetPageBySlug(e.t.Context(), slug); err == nil {
+		return e.ok("", append([]string{"publish", file, "--id", slug}, extra...)...)
+	}
+	m := e.ok("", append([]string{"publish", file}, extra...)...)
+	got, _ := m["slug"].(string)
+	if _, err := e.d.ExecContext(e.t.Context(), `UPDATE pages SET slug = ? WHERE slug = ?`, slug, got); err != nil {
+		e.t.Fatal(err)
+	}
+	m["slug"] = slug
+	return m
 }
 
 func newEnv(t *testing.T) *env {
@@ -48,7 +65,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, srv: srv, token: tok, config: t.TempDir(), server: srv.URL}
+	return &env{t: t, srv: srv, token: tok, config: t.TempDir(), server: srv.URL, d: d}
 }
 
 // pa runs the CLI with PA_SERVER and PA_TOKEN set.
@@ -119,7 +136,8 @@ func TestExitCodes(t *testing.T) {
 		{"bad token", map[string]string{"PA_TOKEN": "pa_nope"}, []string{"whoami"}, 3, "unauthorized"},
 		{"no token", map[string]string{"PA_TOKEN": ""}, []string{"whoami"}, 3, "unauthorized"},
 		{"not found", nil, []string{"info", "nope"}, 4, "not_found"},
-		{"invalid slug", nil, []string{"publish", filepath.Join(dir, "a.md"), "--slug", "Bad_Slug"}, 6, ""},
+		{"slug flag removed", nil, []string{"publish", filepath.Join(dir, "a.md"), "--slug", "x"}, 2, "usage"},
+		{"unknown id", nil, []string{"publish", filepath.Join(dir, "a.md"), "--id", "nope"}, 4, "not_found"},
 		{"unreachable", map[string]string{"PA_SERVER": closedURL}, []string{"whoami"}, 7, "unreachable"},
 		{"usage: no slug", nil, []string{"info"}, 2, "usage"},
 		{"usage: unknown command", nil, []string{"frobnicate"}, 2, "usage"},
@@ -153,9 +171,9 @@ func TestExitCodes(t *testing.T) {
 	}
 
 	// 409: slug in trash.
-	e.ok("", "publish", filepath.Join(dir, "a.md"), "--slug", "gone")
+	e.pub("gone", filepath.Join(dir, "a.md"))
 	e.ok("", "rm", "gone")
-	code, m := e.js("", "publish", filepath.Join(dir, "a.md"), "--slug", "gone")
+	code, m := e.js("", "publish", filepath.Join(dir, "a.md"), "--id", "gone")
 	if code != 5 || errCode(m) != "slug_trashed" {
 		t.Errorf("trashed publish: exit %d %v", code, m)
 	}
@@ -188,8 +206,13 @@ func TestCallRetryPolicy(t *testing.T) {
 	if _, err := a.call("GET", "/x", nil, ""); err != nil {
 		t.Errorf("GET should retry 503: %v", err)
 	}
+	if _, err := a.call("POST", "/api/v1/publish", nil, ""); err == nil {
+		t.Errorf("publish without id must not retry 503")
+	}
+	hits["POST /api/v1/publish"] = 0
+	a.publishID = true
 	if _, err := a.call("POST", "/api/v1/publish", nil, ""); err != nil {
-		t.Errorf("publish should retry 503: %v", err)
+		t.Errorf("publish with id should retry 503: %v", err)
 	}
 	if _, err := a.call("DELETE", "/y", nil, ""); err == nil {
 		t.Errorf("DELETE must not retry 503")
@@ -209,17 +232,18 @@ func TestPublish(t *testing.T) {
 	write(t, filepath.Join(root, "note.md"), "# Note\n\nhello\n")
 
 	// Human mode: only the URL on stdout.
-	code, out, _ := e.pa("", "publish", filepath.Join(root, "note.md"), "--slug", "note", "--tag", "a", "--tag", "b")
-	if code != 0 || strings.TrimSpace(out) != "https://pa.example/page/note/" {
+	code, out, _ := e.pa("", "publish", filepath.Join(root, "note.md"), "--tag", "a", "--tag", "b")
+	if u := strings.TrimSpace(out); code != 0 || !strings.HasPrefix(u, "https://pa.example/page/") || strings.Contains(u, " ") {
 		t.Fatalf("publish file: %d %q", code, out)
 	}
-	m := e.ok("", "publish", filepath.Join(root, "note.md"), "--slug", "note")
+	id := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(out), "https://pa.example/page/"), "/")
+	m := e.ok("", "publish", filepath.Join(root, "note.md"), "--id", id)
 	if m["created"] != false || m["version"] != float64(1) {
 		t.Fatalf("re-publish not idempotent: %v", m)
 	}
 
 	// Flags after the positional, global flag after the command.
-	m = e.ok("", "publish", filepath.Join(root, "site"), "--slug", "site", "--title", "Site", "--expire", "7d")
+	m = e.pub("site", filepath.Join(root, "site"), "--title", "Site", "--expire", "7d")
 	if m["created"] != true || m["title"] != "Site" || m["expires_at"] == nil {
 		t.Fatalf("publish dir: %v", m)
 	}
@@ -229,7 +253,7 @@ func TestPublish(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatalf("pulled files %v (.git/.DS_Store must be skipped)", files)
 	}
-	m = e.ok("", "publish", filepath.Join(root, "site"), "--slug", "site")
+	m = e.pub("site", filepath.Join(root, "site"))
 	if m["created"] != false {
 		t.Fatalf("dir re-publish: %v", m)
 	}
@@ -270,8 +294,8 @@ func TestCommandsFlow(t *testing.T) {
 		t.Fatalf("flag should override env: %d", code)
 	}
 
-	e.ok("", "publish", filepath.Join(root, "p.md"), "--slug", "pg", "--tag", "x")
-	e.ok("", "publish", filepath.Join(root, "p2.md"), "--slug", "pg")
+	e.pub("pg", filepath.Join(root, "p.md"), "--tag", "x")
+	e.pub("pg", filepath.Join(root, "p2.md"))
 
 	if m := e.ok("", "list", "--q", "pg", "--limit", "5"); len(m["pages"].([]any)) != 1 {
 		t.Fatalf("list: %v", m)

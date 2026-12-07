@@ -77,7 +77,7 @@ func TestEndToEnd(t *testing.T) {
 	gz.Close()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
-	_ = mw.WriteField("meta", `{"slug":"e2e-page"}`)
+	_ = mw.WriteField("meta", `{}`)
 	fw, _ := mw.CreateFormFile("archive", "a.tar.gz")
 	_, _ = fw.Write(arch.Bytes())
 	mw.Close()

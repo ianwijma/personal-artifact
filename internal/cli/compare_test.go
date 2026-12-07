@@ -10,9 +10,9 @@ func TestCompareAndExport(t *testing.T) {
 	root := t.TempDir()
 	p := filepath.Join(root, "p.html")
 	write(t, p, "<html><body><p>one two</p></body></html>")
-	e.ok("", "publish", p, "--slug", "pg")
+	e.pub("pg", p)
 	write(t, p, "<html><body><p>one two three</p></body></html>")
-	e.ok("", "publish", p, "--slug", "pg")
+	e.pub("pg", p)
 
 	var opened string
 	orig := openURL

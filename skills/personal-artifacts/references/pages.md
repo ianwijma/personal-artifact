@@ -60,4 +60,5 @@ Version URLs use the same share settings.
 - Pages are permanent by default.
 - `--expire 7d` (or a date) trashes the page when it passes; `never` clears it.
 - `pa rm` moves to trash (kept 7 days by default, then purged). `pa restore` brings it back; restoring an expired page also clears its expiry.
-- Publishing to a slug that is in the trash gives exit 5. Restore it first or choose another slug.
+- Publishing with `--id` of a page in the trash gives exit 5. Restore it first. An unknown `--id` gives exit 4 (it never creates a page).
+- Restoring a page trashed as idle restarts its idle clock.

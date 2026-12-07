@@ -6,7 +6,7 @@ description: Publish pages (HTML, Markdown or a folder) to the user's own self-h
 # Personal Artifacts (`pa`)
 
 `pa` publishes a file or folder to the user's own server and returns a URL.
-Pages are versioned. Publishing to the same slug adds a new version.
+Pages are versioned. The server gives every new page an ID (`slug` in the result). Publishing again with `--id <id>` adds a new version.
 
 ## When to use
 
@@ -16,18 +16,20 @@ Pages are versioned. Publishing to the same slug adds a new version.
 ## Rules
 
 - Always pass `--json`. Parse the JSON on stdout. Report `url` to the user (use `secret_url` if present: it is the link that works).
-- Always pass `--slug` for anything that may be updated later. Reuse the slug to publish a new version.
+- You cannot choose an ID. Keep the `slug` (the page ID) from the first publish result and pass `--id <id>` to update that page. No `--id` always creates a new page. `--slug` does not exist.
+- A change of only title, tags or expiry (same content) updates the page and makes no new version.
 - Never put secrets in argv. Passwords go on stdin: `printf '%s' "$PW" | pa publish ... --password-stdin`.
 - Logs go to stderr; stdout is exactly one JSON object, also for errors: `{"error":{"code","message"}}`.
-- Publishing is idempotent: same content gives `created:false`, exit 0.
+- Publishing with `--id` is idempotent (a create without `--id` is not): same content gives `created:false`, exit 0.
 - Default share mode is `private` (owner only). Change it only when the user asks.
 
 ## Publish
 
 ```sh
-pa publish ./report.html --slug q3-report --title "Q3 report" --tag finance --json
-pa publish ./site-dir --slug demo --expire 7d --json
-printf '%s' "$PW" | pa publish ./notes.md --slug notes --share password --password-stdin --json
+pa publish ./report.html --title "Q3 report" --tag finance --json     # new page; keep the returned slug as the ID
+pa publish ./report.html --id <id> --json                             # new version of that page
+pa publish ./site-dir --expire 7d --json
+printf '%s' "$PW" | pa publish ./notes.md --share password --password-stdin --json
 ```
 
 Result (core fields): `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, tags, warnings?`.
@@ -49,7 +51,7 @@ Show any `warnings` to the user (usually root-absolute URLs that will not work).
 
 ## Feedback
 
-When the user says they left feedback: run `pa comments <slug> --state open --json`, change the page, republish to the same slug, then `pa comments reply <id> --body-stdin` and `pa comments resolve <id>` per comment. Details: `references/feedback.md`.
+When the user says they left feedback: run `pa comments <slug> --state open --json`, change the page, republish with `--id <id>`, then `pa comments reply <id> --body-stdin` and `pa comments resolve <id>` per comment. Details: `references/feedback.md`.
 
 ## Other commands
 

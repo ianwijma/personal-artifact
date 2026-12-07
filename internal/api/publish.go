@@ -15,12 +15,13 @@ import (
 const maxTitleRunes = 200
 
 type publishMeta struct {
-	Slug     string    `json:"slug"`
-	Title    *string   `json:"title"`
-	Tags     *[]string `json:"tags"`
-	Expire   *string   `json:"expire"`
-	Share    *string   `json:"share"`
-	Password *string   `json:"password"`
+	ID       string          `json:"id"`
+	Slug     json.RawMessage `json:"slug"` // rejected; kept only to detect old callers (any presence, also null)
+	Title    *string         `json:"title"`
+	Tags     *[]string       `json:"tags"`
+	Expire   *string         `json:"expire"`
+	Share    *string         `json:"share"`
+	Password *string         `json:"password"`
 }
 
 // publish handles POST /api/v1/publish.
@@ -85,25 +86,27 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if meta.Slug != "" && !slugRe.MatchString(meta.Slug) {
-		invalid("invalid_slug", "slug must match ^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$").write(w)
+	if len(meta.Slug) > 0 {
+		invalid("invalid_meta", "meta.slug is not accepted; the server gives the page ID. To update a page pass its ID as id").write(w)
 		return
 	}
 
-	// Existing page?
+	// Existing page? Only when an id is given; unknown id never creates.
 	var page db.Page
 	exists := false
-	slug := meta.Slug
+	slug := meta.ID
 	if slug != "" {
 		p, err := a.deps.DB.GetPageBySlug(ctx, slug)
 		switch {
 		case err == nil:
 			if p.TrashedAt != nil {
-				auth.WriteError(w, http.StatusConflict, "slug_trashed", "slug is in the trash; restore or purge it first")
+				auth.WriteError(w, http.StatusConflict, "slug_trashed", "page is in the trash; restore or purge it first")
 				return
 			}
 			page, exists = p, true
 		case errors.Is(err, db.ErrNotFound):
+			auth.WriteError(w, http.StatusNotFound, "not_found", "no page with that id")
+			return
 		default:
 			a.internal(w, err)
 			return
@@ -216,7 +219,24 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 				changed = true
 			}
 		}
-		if same && !changed {
+		if same {
+			// Meta-only change (or none): update the page, no new version.
+			if changed {
+				if meta.Title != nil {
+					patch.Title = meta.Title
+				}
+				patch.UpdatedByToken = tokenID(r)
+				if err := a.deps.DB.UpdatePage(ctx, page.ID, patch); err != nil {
+					a.internal(w, err)
+					return
+				}
+				if meta.Tags != nil {
+					if err := a.deps.DB.SetPageTags(ctx, page.ID, tags); err != nil {
+						a.internal(w, err)
+						return
+					}
+				}
+			}
 			a.writePublish(w, r, http.StatusOK, page.ID, false, warnings)
 			return
 		}
@@ -258,6 +278,16 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 		pp.Tags = &ok
 	}
 	pageID, newVer, err := a.deps.DB.PublishVersion(ctx, pp)
+	// A concurrent create may have taken the random ID: retry with a new one.
+	for i := 0; i < 5 && meta.ID == "" && errors.Is(err, db.ErrSlugTaken); i++ {
+		s, rerr := randomSlug()
+		if rerr != nil {
+			a.internal(w, rerr)
+			return
+		}
+		pp.Slug = s
+		pageID, newVer, err = a.deps.DB.PublishVersion(ctx, pp)
+	}
 	if errors.Is(err, db.ErrSlugTaken) {
 		auth.WriteError(w, http.StatusConflict, "conflict", "slug was taken concurrently")
 		return

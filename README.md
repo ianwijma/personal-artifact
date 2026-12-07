@@ -43,7 +43,7 @@ docker exec <container> /pa admin token create --label laptop     # k8s: kubectl
 printf '%s' '<token>' | pa login --server https://artifacts.example.com
 ```
 
-Then: `pa publish ./page.html --slug demo` prints the URL. See `pa --help`.
+Then: `pa publish ./page.html` prints the URL (the server gives the page ID; update it with `--id <id>`). See `pa --help`.
 
 ## Helm
 

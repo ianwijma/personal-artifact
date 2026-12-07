@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -31,6 +32,7 @@ type env struct {
 	t     *testing.T
 	ts    *httptest.Server
 	token string
+	db    *db.DB
 }
 
 func newEnv(t *testing.T) *env {
@@ -61,7 +63,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, ts: ts, token: tok}
+	return &env{t: t, ts: ts, token: tok, db: d}
 }
 
 // publish creates a page through the API with the bearer token.
@@ -77,7 +79,14 @@ func (e *env) publish(slug, title, tags string) {
 	gz.Close()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
-	_ = mw.WriteField("meta", `{"slug":"`+slug+`","title":"`+title+`","tags":[`+tags+`]}`)
+	// The server gives the ID: update by id when the page exists, else create and rename for the test.
+	idField := ""
+	_, getErr := e.db.GetPageBySlug(e.t.Context(), slug)
+	exists := getErr == nil
+	if exists {
+		idField = `"id":"` + slug + `",`
+	}
+	_ = mw.WriteField("meta", `{`+idField+`"title":"`+title+`","tags":[`+tags+`]}`)
 	fw, _ := mw.CreateFormFile("archive", "a.tar.gz")
 	_, _ = fw.Write(arch.Bytes())
 	mw.Close()
@@ -88,9 +97,19 @@ func (e *env) publish(slug, title, tags string) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	rb, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if resp.StatusCode != 201 && resp.StatusCode != 200 {
 		e.t.Fatalf("publish %s: %d", slug, resp.StatusCode)
+	}
+	if !exists {
+		var out struct {
+			Slug string `json:"slug"`
+		}
+		_ = json.Unmarshal(rb, &out)
+		if _, err := e.db.ExecContext(e.t.Context(), `UPDATE pages SET slug = ? WHERE slug = ?`, slug, out.Slug); err != nil {
+			e.t.Fatal(err)
+		}
 	}
 }
 
