@@ -14,7 +14,9 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/datastore"
 	"github.com/ianwijma/personal-artifact/internal/diff"
 	"github.com/ianwijma/personal-artifact/internal/markdown"
+	"github.com/ianwijma/personal-artifact/internal/proxy"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
+	"github.com/ianwijma/personal-artifact/internal/secrets"
 )
 
 // Deps are the content server's dependencies. Later tasks add fields.
@@ -100,6 +102,13 @@ func New(d Deps) *Server {
 	}
 	s.mux.HandleFunc("/_pa/data/{id}", ds.Handle)
 	s.mux.HandleFunc("/_pa/data/{id}/{key}", ds.Handle)
+	px := proxy.New(proxy.Options{
+		DB: d.DB, Key: secrets.DeriveKey(d.Config.SecretKey), Verify: s.verifyPage,
+		Timeout: d.Config.ProxyTimeout, MaxBytes: int64(d.Config.ProxyMaxMB) << 20,
+		AllowPrivate: d.Config.ProxyAllowPriv, Logger: d.Logger, Now: d.Now,
+	})
+	s.mux.Handle("/_pa/proxy/{id}/{name}", px)
+	s.mux.Handle("/_pa/proxy/{id}/{name}/{rest...}", px)
 	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
 	s.mux.HandleFunc("/_pa/login/{id}", s.passwordLogin)
 	s.mux.HandleFunc("/page/", s.servePage)

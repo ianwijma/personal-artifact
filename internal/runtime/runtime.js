@@ -74,6 +74,15 @@
     }
   };
 
+  // Secret proxy (M7, D24): pa.fetch(name, path, init) calls the upstream of the secret
+  // `name` with the key added by the server. Works only while the owner views the page
+  // (else 403 owner_only). Resolves with the fetch Response; init is like fetch's
+  // (method, body, and the headers Content-Type, Accept, Accept-Language).
+  window.pa.fetch = function (name, path, init) {
+    return rt.req('/_pa/proxy/' + encodeURIComponent(page) + '/' + encodeURIComponent(name) +
+      '/' + String(path || '').replace(/^\/+/, ''), init);
+  };
+
   rt.notifyUpdate = function (n) {
     rt.updateListeners.forEach(function (cb) {
       try { cb(n); } catch (e) { /* page code must not break the runtime */ }

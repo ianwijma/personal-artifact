@@ -182,6 +182,17 @@ check "compare: added_words > 0" test "$(jq -r .added_words <<<"$J")" -gt 0
 check "compare: view has pa-add marks" body_has 'pa-add' -b "$GJAR" "$BASE/page/e2e-site@1~2/"
 check "print: view references the print asset" body_has '/_pa/assets/print-' "$BASE/page/e2e-site/?_pa=print"
 
+echo "== page services (M7)"
+printf '{"n":1}' | pa data e2e-site set k1 --value-stdin --json >/dev/null
+J="$(pa data e2e-site get k1 --json)"
+check "data: set then get round trip" test "$(jq -r .value.n <<<"$J")" = "1"
+check "data: runtime has pa.data" body_has "pa.data" "$BASE/_pa/assets/runtime-7.js"
+printf 'e2e-secret-value' | pa secret set e2e-key --upstream https://example.com --header "Authorization: Bearer {{value}}" --value-stdin --json >/dev/null
+J="$(pa secret list --json)"
+check "secret: list has the name" jq -e '.secrets[] | select(.name=="e2e-key")' <<<"$J"
+check "secret: list has no value" bash -c '! grep -q e2e-secret-value <<<"$1"' _ "$J"
+check "secret: gallery /secrets 200 with session" test "$(status -b "$GJAR" "$BASE/secrets")" = "200"
+
 echo
 if [ "$FAILS" -eq 0 ]; then
   echo "E2E OK"
