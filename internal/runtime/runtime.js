@@ -248,7 +248,11 @@
       document.addEventListener('click', function (e) {
         var a = e.target && e.target.closest && e.target.closest('a[href]');
         if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey ||
-            (a.target && a.target !== '_self') || a.origin !== location.origin || a.pathname.indexOf('/page/') !== 0) return;
+            (a.target && a.target !== '_self') || a.pathname.indexOf('/page/') !== 0) return;
+        // The sandbox gives location.origin the value "null": compare with the configured origin.
+        if (a.origin !== rt.origin) return;
+        // Same document, only the hash differs: let the browser jump in the page.
+        if (a.pathname === location.pathname && a.search === location.search) return;
         e.preventDefault();
         window.parent.postMessage({ type: 'pa:navigate', href: a.pathname + a.search }, rt.origin);
       });
