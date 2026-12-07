@@ -27,5 +27,6 @@
 {{end}}
 </tbody>
 </table>
+{{if .Next}}<p><a href="{{.Next}}">Next</a></p>{{end}}
 {{else}}<p>No pages.</p>{{end}}
 {{template "foot" .}}{{end}}

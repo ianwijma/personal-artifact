@@ -60,8 +60,12 @@ func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
 			f.Set(k, v)
 		}
 	}
+	if v := q.Get("cursor"); v != "" {
+		f.Set("cursor", v)
+	}
 	var res struct {
-		Pages []pageView `json:"pages"`
+		Pages      []pageView `json:"pages"`
+		NextCursor *string    `json:"next_cursor"`
 	}
 	if err := g.api(r, "/api/v1/pages?"+f.Encode(), &res); err != nil {
 		g.fail(w, err)
@@ -79,6 +83,7 @@ func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
 	g.render(w, http.StatusOK, "list", map[string]any{
 		"Nav": "pages", "Pages": res.Pages, "Accounts": accounts,
 		"Q": f.Get("q"), "Tag": f.Get("tag"), "Account": f.Get("account"),
+		"Next": nextURL("/", f, res.NextCursor),
 	})
 }
 
@@ -102,14 +107,34 @@ func (g *Gallery) details(w http.ResponseWriter, r *http.Request) {
 
 // trash handles GET /trash.
 func (g *Gallery) trash(w http.ResponseWriter, r *http.Request) {
-	var res struct {
-		Pages []pageView `json:"pages"`
+	f := url.Values{"state": {"trash"}, "limit": {"200"}}
+	if v := r.URL.Query().Get("cursor"); v != "" {
+		f.Set("cursor", v)
 	}
-	if err := g.api(r, "/api/v1/pages?state=trash&limit=200", &res); err != nil {
+	var res struct {
+		Pages      []pageView `json:"pages"`
+		NextCursor *string    `json:"next_cursor"`
+	}
+	if err := g.api(r, "/api/v1/pages?"+f.Encode(), &res); err != nil {
 		g.fail(w, err)
 		return
 	}
-	g.render(w, http.StatusOK, "trash", map[string]any{"Nav": "trash", "Pages": res.Pages})
+	g.render(w, http.StatusOK, "trash", map[string]any{"Nav": "trash", "Pages": res.Pages, "Next": nextURL("/trash", nil, res.NextCursor)})
+}
+
+// nextURL builds the "Next" link: the current filters plus the API cursor.
+func nextURL(path string, f url.Values, cursor *string) string {
+	if cursor == nil {
+		return ""
+	}
+	v := url.Values{}
+	for _, k := range []string{"q", "tag", "account"} {
+		if s := f.Get(k); s != "" {
+			v.Set(k, s)
+		}
+	}
+	v.Set("cursor", *cursor)
+	return path + "?" + v.Encode()
 }
 
 // tokens handles GET /tokens.

@@ -245,7 +245,17 @@ func TestTokensAndLogout(t *testing.T) {
 		t.Errorf("tokens page: %q", body)
 	}
 
-	resp, err := c.PostForm(e.ts.URL+"/logout", nil)
+	bad, err := c.PostForm(e.ts.URL+"/logout", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.Body.Close()
+	if bad.StatusCode != 403 {
+		t.Errorf("logout without Origin: %d", bad.StatusCode)
+	}
+	req, _ := http.NewRequest("POST", e.ts.URL+"/logout", nil)
+	req.Header.Set("Origin", publicURL)
+	resp, err := c.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

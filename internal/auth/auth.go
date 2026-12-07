@@ -178,6 +178,9 @@ func (a *Auth) APIMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// OriginOK reports whether the request's Origin equals PublicURL.
+func (a *Auth) OriginOK(r *http.Request) bool { return a.originOK(r) }
+
 func (a *Auth) originOK(r *http.Request) bool {
 	o := r.Header.Get("Origin")
 	if o == "" || o == "null" {

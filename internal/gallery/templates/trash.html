@@ -19,5 +19,6 @@
 {{end}}
 </tbody>
 </table>
+{{if .Next}}<p><a href="{{.Next}}">Next</a></p>{{end}}
 {{else}}<p>Trash is empty.</p>{{end}}
 {{template "foot" .}}{{end}}

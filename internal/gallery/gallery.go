@@ -91,6 +91,10 @@ func (g *Gallery) LoginPage() http.Handler {
 func (g *Gallery) Logout() http.Handler {
 	inner := g.d.Auth.LogoutHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !g.d.Auth.OriginOK(r) {
+			http.Error(w, "bad Origin", http.StatusForbidden)
+			return
+		}
 		bw := newBuf()
 		inner.ServeHTTP(bw, r)
 		for _, c := range bw.h.Values("Set-Cookie") {

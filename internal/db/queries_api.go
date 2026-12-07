@@ -12,7 +12,7 @@ var ErrSlugTaken = errors.New("db: slug taken")
 // PageQuery selects pages for ListPagesQuery.
 type PageQuery struct {
 	Tag     string
-	Query   string // substring of slug or title
+	Query   string // substring of slug, title or a tag
 	Account string // label of the creating token; "owner" = created by the owner
 	Trashed bool
 	Limit   int // 0 = no limit
@@ -31,9 +31,9 @@ func (d *DB) ListPagesQuery(ctx context.Context, f PageQuery) ([]Page, error) {
 		args = append(args, f.Tag)
 	}
 	if f.Query != "" {
-		where = append(where, "(slug LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')")
+		where = append(where, "(slug LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\' OR id IN (SELECT page_id FROM page_tags WHERE tag LIKE ? ESCAPE '\\'))")
 		like := "%" + escapeLike(f.Query) + "%"
-		args = append(args, like, like)
+		args = append(args, like, like, like)
 	}
 	if f.Account == "owner" {
 		where = append(where, "created_by_token IS NULL")
