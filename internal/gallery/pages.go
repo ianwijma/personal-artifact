@@ -161,38 +161,18 @@ type dataView struct {
 	UpdatedAt string          `json:"updated_at"`
 }
 
-// review handles GET /review/{slug}[?v=n]: the page in an iframe next to the
-// comment panel (static/review.js does the rest).
+// review handles GET /review/{slug}[?v=n]: redirects to the framed page with
+// the comments panel open.
 func (g *Gallery) review(w http.ResponseWriter, r *http.Request) {
-	base := "/api/v1/pages/" + url.PathEscape(r.PathValue("slug"))
-	var p pageView
-	if err := g.api(r, base, &p); err != nil {
-		g.fail(w, err)
-		return
+	to := "/page/" + url.PathEscape(r.PathValue("slug")) + "?comments=1"
+	if n, err := strconv.ParseInt(r.URL.Query().Get("v"), 10, 64); err == nil && n >= 1 {
+		to += "&v=" + strconv.FormatInt(n, 10)
 	}
-	var vs struct {
-		Versions []versionView `json:"versions"`
-	}
-	if err := g.api(r, base+"/versions", &vs); err != nil {
-		g.fail(w, err)
-		return
-	}
-	seg, shown := url.PathEscape(p.Slug), p.Version
-	if n, err := strconv.ParseInt(r.URL.Query().Get("v"), 10, 64); err == nil {
-		for _, v := range vs.Versions {
-			if v.Number == n {
-				seg, shown = seg+"@"+strconv.FormatInt(n, 10), n
-			}
-		}
-	}
-	g.render(w, http.StatusOK, "review", map[string]any{
-		"Nav": "pages", "Wide": true, "P": p, "Versions": vs.Versions, "Shown": shown,
-		"Src": "/page/" + seg + "/?_pa=review",
-	})
+	http.Redirect(w, r, to, http.StatusFound)
 }
 
 // compare handles GET /compare/{slug}?a=&b=: the details form (no script
-// needed) redirects to the compare view `/page/<slug>@a~b/`.
+// needed) redirects to the compare view `/page/<slug>@a~b`.
 func (g *Gallery) compare(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	a, errA := strconv.ParseInt(q.Get("a"), 10, 64)
@@ -201,7 +181,7 @@ func (g *Gallery) compare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "a and b must be version numbers", http.StatusBadRequest)
 		return
 	}
-	http.Redirect(w, r, "/page/"+url.PathEscape(r.PathValue("slug"))+"@"+strconv.FormatInt(a, 10)+"~"+strconv.FormatInt(b, 10)+"/", http.StatusFound)
+	http.Redirect(w, r, "/page/"+url.PathEscape(r.PathValue("slug"))+"@"+strconv.FormatInt(a, 10)+"~"+strconv.FormatInt(b, 10), http.StatusFound)
 }
 
 // trash handles GET /trash.

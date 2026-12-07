@@ -222,27 +222,17 @@ func TestReview(t *testing.T) {
 	}
 	c := newClient()
 	e.login(c)
-	resp, body := e.get(c, "/review/rev")
-	if resp.StatusCode != 200 || !strings.Contains(body, `src="/page/rev/?_pa=review"`) || !strings.Contains(body, `/static/review.js`) {
-		t.Fatalf("review: %d %q", resp.StatusCode, body)
+	resp, _ := e.get(c, "/review/rev")
+	if resp.StatusCode != 302 || resp.Header.Get("Location") != "/page/rev?comments=1" {
+		t.Fatalf("review: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	if _, body = e.get(c, "/review/rev?v=1"); !strings.Contains(body, `src="/page/rev@1/?_pa=review"`) {
-		t.Errorf("?v=1 did not frame @1: %q", body)
+	if resp, _ = e.get(c, "/review/rev?v=2"); resp.Header.Get("Location") != "/page/rev?comments=1&v=2" {
+		t.Errorf("?v=2: %q", resp.Header.Get("Location"))
 	}
-	if _, body = e.get(c, "/review/rev?v=9"); !strings.Contains(body, `src="/page/rev/?_pa=review"`) {
-		t.Errorf("unknown version should frame current: %q", body)
+	if resp, _ = e.get(c, "/static/review.js"); resp.StatusCode != 404 {
+		t.Errorf("review.js should be gone: %d", resp.StatusCode)
 	}
-	if resp, _ = e.get(c, "/review/nope"); resp.StatusCode != 404 {
-		t.Errorf("unknown page: %d", resp.StatusCode)
-	}
-	if resp, _ = e.get(c, "/static/review.js"); resp.StatusCode != 200 {
-		t.Errorf("review.js: %d", resp.StatusCode)
-	}
-	// The owner session can comment (author owner) and the details page links to review.
-	if code := e.act(c, "POST", "/api/v1/pages/rev/comments", `{"body":"hi"}`); code != 201 {
-		t.Errorf("owner comment: %d", code)
-	}
-	if _, body = e.get(c, "/details/rev"); !strings.Contains(body, `/review/rev`) {
+	if _, body := e.get(c, "/details/rev"); !strings.Contains(body, `/page/rev?comments=1`) {
 		t.Errorf("details lacks review link")
 	}
 }
@@ -254,7 +244,7 @@ func TestCompareAndPrintLinks(t *testing.T) {
 	c := newClient()
 	e.login(c)
 	_, body := e.get(c, "/details/cp")
-	for _, want := range []string{`/page/cp/?_pa=print`, `target="_blank"`, `action="/compare/cp"`, `<select name="a">`} {
+	for _, want := range []string{`/embed/cp/?_pa=print`, `target="_blank"`, `action="/compare/cp"`, `<select name="a">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("details lacks %q", want)
 		}
@@ -264,6 +254,9 @@ func TestCompareAndPrintLinks(t *testing.T) {
 	}
 	if resp, _ := e.get(newClient(), "/compare/cp?a=1&b=2"); resp.StatusCode != 302 {
 		t.Errorf("no session: %d", resp.StatusCode)
+	}
+	if resp, _ := e.get(c, "/compare/cp?a=1&b=2"); resp.Header.Get("Location") != "/page/cp@1~2" {
+		t.Errorf("compare redirect: %q", resp.Header.Get("Location"))
 	}
 }
 

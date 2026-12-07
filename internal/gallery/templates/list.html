@@ -29,7 +29,7 @@
 <td>{{.ViewsTotal}} <small>({{.Views30d}} in 30d)</small></td>
 <td>{{if .LastViewedAt}}{{short (deref .LastViewedAt)}}{{else}}-{{end}}</td>
 <td>{{short .UpdatedAt}}</td>
-<td><a href="/page/{{path .Slug}}/">Open</a></td>
+<td><a href="/page/{{path .Slug}}">Open</a></td>
 </tr>
 {{end}}
 </tbody>

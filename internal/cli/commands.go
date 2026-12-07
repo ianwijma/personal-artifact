@@ -487,20 +487,30 @@ var openURL = func(u string) error {
 }
 
 func (a *app) open(args []string) error {
-	pos, err := a.parse("open", args, nil)
+	var version int
+	pos, err := a.parse("open", args, func(fs *flag.FlagSet) {
+		fs.IntVar(&version, "version", 0, "")
+		fs.IntVar(&version, "v", 0, "")
+	})
 	if err != nil {
 		return err
 	}
 	if err := a.need(1, pos); err != nil {
 		return err
 	}
+	if version < 0 {
+		return usageErr("--version must be a positive number")
+	}
 	m, err := a.callJSON("GET", pagePath(pos[0]), nil)
 	if err != nil {
 		return err
 	}
 	u := a.str(m, "secret_url")
-	if u == "" {
+	if u == "" || version > 0 {
 		u = a.str(m, "url")
+	}
+	if version > 0 {
+		u += "?v=" + strconv.Itoa(version)
 	}
 	if err := openURL(u); err != nil && !a.quiet {
 		fmt.Fprintln(a.stderr, "no browser:", err)

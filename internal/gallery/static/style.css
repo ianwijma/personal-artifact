@@ -18,18 +18,5 @@ section { border-top: 1px solid var(--bd); margin-top: 1rem; padding-top: .5rem;
 #msg.ok { color: #15803d; }
 .secret { word-break: break-all; font-family: monospace; border: 1px solid var(--bd); padding: .5rem; }
 main.wide { max-width: none; }
-.review { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 1rem; align-items: start; }
-.review iframe { width: 100%; height: 80vh; border: 1px solid var(--bd); background: #fff; }
-.review aside { max-height: 80vh; overflow-y: auto; }
-.review textarea { width: 100%; box-sizing: border-box; font: inherit; }
-.review ul { list-style: none; padding: 0; margin: 0; }
-.review li.c { border-top: 1px solid var(--bd); padding: .5rem 0; }
-.review li.resolved > .body { opacity: .6; }
-.review ul.replies { margin-left: 1rem; }
-.review blockquote { margin: .25rem 0; padding-left: .5rem; border-left: 3px solid var(--bd); font-style: italic; }
-.review .body { white-space: pre-wrap; margin: .25rem 0; }
-.review .acts button { font-size: .85em; padding: .1rem .4rem; }
-.tag.orphan { background: #b91c1c33; }
-@media (max-width: 50rem) { .review { grid-template-columns: 1fr; } }
 body.login main { max-width: 24rem; margin-top: 15vh; }
 body.login form { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }

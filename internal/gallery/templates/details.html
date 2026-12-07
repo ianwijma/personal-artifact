@@ -12,7 +12,7 @@
 <button type="button" data-api="{{$api}}?purge=true" data-method="DELETE" data-redirect="/trash" data-confirm="Delete {{$p.Slug}} for good?">Purge</button>
 </section>
 {{else}}
-<p><a href="/page/{{path $p.Slug}}/">Open page</a> &middot; <a href="/review/{{path $p.Slug}}">Review and comment</a> &middot; <a href="/page/{{path $p.Slug}}/?_pa=print" target="_blank" rel="noopener">Print / save as PDF</a></p>
+<p><a href="/page/{{path $p.Slug}}">Open page</a> &middot; <a href="/page/{{path $p.Slug}}?comments=1">Review and comment</a> &middot; <a href="/embed/{{path $p.Slug}}/?_pa=print" target="_blank" rel="noopener">Print / save as PDF</a></p>
 
 <section>
 <h2>Title</h2>

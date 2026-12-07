@@ -22,7 +22,7 @@ import (
 )
 
 // Version names the embedded runtime file; bump it when runtime.js changes.
-const Version = "9"
+const Version = "10"
 
 // AssetPath is where the runtime JS is served.
 const AssetPath = "/_pa/assets/runtime-" + Version + ".js"

@@ -100,7 +100,7 @@ func TestEndToEnd(t *testing.T) {
 		Slug string `json:"slug"`
 	}
 	_ = json.Unmarshal(b, &pub)
-	pagePath := "/page/" + pub.Slug + "/"
+	pagePath := "/embed/" + pub.Slug + "/"
 
 	get := func(c *http.Client, path string) *http.Response {
 		t.Helper()
@@ -119,7 +119,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("anon: %d %q", r.StatusCode, r.Header.Get("Location"))
 	}
 	if r.Header.Get("X-Frame-Options") != "" {
-		t.Errorf("gallery headers leaked onto /page/")
+		t.Errorf("gallery headers leaked onto /embed/")
 	}
 	// login page renders
 	r = get(anon, r.Header.Get("Location"))
@@ -176,7 +176,7 @@ func TestEndToEnd(t *testing.T) {
 
 	visitor := newClient(t)
 	r = get(visitor, secretPath)
-	if r.StatusCode != 302 || r.Header.Get("Location") != pagePath {
+	if r.StatusCode != 302 || r.Header.Get("Location") != "/page/"+pub.Slug {
 		t.Fatalf("secret: %d %q", r.StatusCode, r.Header.Get("Location"))
 	}
 	r = get(visitor, pagePath)

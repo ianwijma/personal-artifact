@@ -20,7 +20,7 @@ func liveEnv(t *testing.T) (*env, db.Page, string) {
 	e.srv.deps.Broker = runtime.NewBroker()
 	e.srv.heartbeat = 30 * time.Millisecond
 	p := e.seed("pub", db.SharePublic, map[string]string{"index.html": "<head></head>"})
-	m := tokRe.FindStringSubmatch(e.get("/page/pub/").Body.String())
+	m := tokRe.FindStringSubmatch(e.get("/embed/pub/").Body.String())
 	if m == nil {
 		t.Fatal("no token")
 	}

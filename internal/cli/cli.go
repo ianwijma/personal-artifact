@@ -41,7 +41,7 @@ client commands:
   comments resolve <id> | reopen <id> | rm <id>
   expire <slug> <7d|date|never>
   tag <slug> [--add x]... [--rm y]...
-  open <slug>
+  open <slug> [-v N]
   compare <slug> <a> <b> [--open]
   export <slug> [--version N]
   data <slug> list [--prefix p] | get <key> | set <key> --value-stdin | rm <key> | clear

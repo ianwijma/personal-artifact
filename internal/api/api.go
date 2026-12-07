@@ -222,7 +222,7 @@ type versionOut struct {
 }
 
 func (a *API) pageURL(slug string) string {
-	return strings.TrimRight(a.deps.Config.PublicURL, "/") + "/page/" + slug + "/"
+	return strings.TrimRight(a.deps.Config.PublicURL, "/") + "/page/" + slug
 }
 
 func (a *API) secretURL(p db.Page) string {

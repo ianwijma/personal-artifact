@@ -228,29 +228,29 @@ func TestPageHeadersExact(t *testing.T) {
 			t.Errorf("body %q", rec.Body.String())
 		}
 	}
-	check("/page/pub/", "public, no-cache", nil)
-	check("/page/pub@1/", "public, no-cache", nil) // M4: HTML is always no-cache
+	check("/embed/pub/", "public, no-cache", nil)
+	check("/embed/pub@1/", "public, no-cache", nil) // M4: HTML is always no-cache
 
 	// Non-HTML files on version paths keep the immutable rule.
 	e.seed("assets", db.SharePublic, map[string]string{"index.html": "<h1>hi</h1>", "app.js": "var a=1;"})
-	if cc := e.get("/page/assets@1/app.js").Header().Get("Cache-Control"); cc != "max-age=31536000, immutable" {
+	if cc := e.get("/embed/assets@1/app.js").Header().Get("Cache-Control"); cc != "max-age=31536000, immutable" {
 		t.Errorf("public version asset: %q", cc)
 	}
 
 	// Non-public, owner: private caches, Vary: Cookie.
 	e.setMode(p.ID, db.SharePrivate, "")
-	rec := e.get("/page/pub/", e.owner)
+	rec := e.get("/embed/pub/", e.owner)
 	if rec.Header().Get("Cache-Control") != "private, no-cache" || rec.Header().Get("Vary") != "Cookie" {
 		t.Errorf("private: %v", rec.Header())
 	}
-	rec = e.get("/page/pub@1/", e.owner)
+	rec = e.get("/embed/pub@1/", e.owner)
 	if rec.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Errorf("private version html: %v", rec.Header())
 	}
 
 	// If-None-Match -> 304.
 	rec = httptest.NewRecorder()
-	req := httptest.NewRequest("GET", "/page/pub/", nil)
+	req := httptest.NewRequest("GET", "/embed/pub/", nil)
 	req.AddCookie(e.owner)
 	req.Header.Set("If-None-Match", etag)
 	e.h.ServeHTTP(rec, req)
@@ -262,7 +262,7 @@ func TestPageHeadersExact(t *testing.T) {
 func TestSandboxOffAndOpenHeaders(t *testing.T) {
 	e := newEnv(t, func(c *config.Config) { c.PageSandbox = false; c.PageSources = "open" })
 	e.seed("pub", db.SharePublic, map[string]string{"index.html": "x"})
-	if v := e.get("/page/pub/").Header().Values("Content-Security-Policy"); len(v) != 0 {
+	if v := e.get("/embed/pub/").Header().Values("Content-Security-Policy"); len(v) != 0 {
 		t.Errorf("CSP sent: %q", v)
 	}
 }
@@ -292,21 +292,21 @@ func TestRouting(t *testing.T) {
 		body string
 		loc  string
 	}{
-		{"/page/site/", 200, "v2", ""},
-		{"/page/site@1/", 200, "root", ""},
-		{"/page/site@2/", 200, "v2", ""},
-		{"/page/site@1/about", 200, "about", ""},
-		{"/page/site@1/about.html", 200, "about", ""},
-		{"/page/site@1/docs/", 200, "docs", ""},
-		{"/page/site@1/docs", 301, "", "/page/site@1/docs/"},
-		{"/page/site", 301, "", "/page/site/"},
-		{"/page/site@1", 301, "", "/page/site@1/"},
-		{"/page/site@1/nope", 404, "custom404", ""},
-		{"/page/site@2/nope", 404, "404 page not found\n", ""},
-		{"/page/site@9/", 404, "404 page not found\n", ""},
-		{"/page/site@0/", 404, "404 page not found\n", ""},
-		{"/page/Bad_ID/", 404, "404 page not found\n", ""},
-		{"/page/", 404, "404 page not found\n", ""},
+		{"/embed/site/", 200, "v2", ""},
+		{"/embed/site@1/", 200, "root", ""},
+		{"/embed/site@2/", 200, "v2", ""},
+		{"/embed/site@1/about", 200, "about", ""},
+		{"/embed/site@1/about.html", 200, "about", ""},
+		{"/embed/site@1/docs/", 200, "docs", ""},
+		{"/embed/site@1/docs", 301, "", "/embed/site@1/docs/"},
+		{"/embed/site", 301, "", "/embed/site/"},
+		{"/embed/site@1", 301, "", "/embed/site@1/"},
+		{"/embed/site@1/nope", 404, "custom404", ""},
+		{"/embed/site@2/nope", 404, "404 page not found\n", ""},
+		{"/embed/site@9/", 404, "404 page not found\n", ""},
+		{"/embed/site@0/", 404, "404 page not found\n", ""},
+		{"/embed/Bad_ID/", 404, "404 page not found\n", ""},
+		{"/embed/", 404, "404 page not found\n", ""},
 	}
 	for _, c := range cases {
 		rec := e.get(c.path)
@@ -317,13 +317,13 @@ func TestRouting(t *testing.T) {
 			t.Errorf("%s: no nosniff", c.path)
 		}
 	}
-	if ct := e.get("/page/site@1/app.js").Header().Get("Content-Type"); ct != "text/javascript; charset=utf-8" {
+	if ct := e.get("/embed/site@1/app.js").Header().Get("Content-Type"); ct != "text/javascript; charset=utf-8" {
 		t.Errorf("content type %q", ct)
 	}
-	if rec := e.do("HEAD", "/page/site@1/"); rec.Code != 200 || rec.Body.Len() != 0 {
+	if rec := e.do("HEAD", "/embed/site@1/"); rec.Code != 200 || rec.Body.Len() != 0 {
 		t.Errorf("HEAD %d %d", rec.Code, rec.Body.Len())
 	}
-	if rec := e.do("POST", "/page/site@1/"); rec.Code != 405 {
+	if rec := e.do("POST", "/embed/site@1/"); rec.Code != 405 {
 		t.Errorf("POST %d", rec.Code)
 	}
 	if rec := e.get("/_pa/assets/markdown.css"); rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "text/css") {
@@ -340,13 +340,13 @@ func TestTrashedAndExpired(t *testing.T) {
 	if err := e.db.TrashPage(context.Background(), p.ID, db.TrashManual); err != nil {
 		t.Fatal(err)
 	}
-	if rec := e.get("/page/gone/", e.owner); rec.Code != 410 {
+	if rec := e.get("/embed/gone/", e.owner); rec.Code != 410 {
 		t.Errorf("owner trashed: %d", rec.Code)
 	}
-	if rec := e.get("/page/gone/"); rec.Code != 302 || rec.Header().Get("Location") != "/login?next=/page/gone/" {
+	if rec := e.get("/embed/gone/"); rec.Code != 302 || rec.Header().Get("Location") != "/login?next=/page/gone" {
 		t.Errorf("anon trashed: %d %v", rec.Code, rec.Header())
 	}
-	if rec := e.get("/page/nothing/", e.owner); rec.Code != 404 {
+	if rec := e.get("/embed/nothing/", e.owner); rec.Code != 404 {
 		t.Errorf("owner unknown: %d", rec.Code)
 	}
 
@@ -354,10 +354,10 @@ func TestTrashedAndExpired(t *testing.T) {
 	q := e.seed("exp", db.SharePublic, map[string]string{"index.html": "x"})
 	past := e.now.Unix() - 10
 	_ = e.db.UpdatePage(context.Background(), q.ID, db.PagePatch{ExpiresAt: &past})
-	if rec := e.get("/page/exp/", e.owner); rec.Code != 410 {
+	if rec := e.get("/embed/exp/", e.owner); rec.Code != 410 {
 		t.Errorf("owner expired: %d", rec.Code)
 	}
-	if rec := e.get("/page/exp/"); rec.Code != 302 {
+	if rec := e.get("/embed/exp/"); rec.Code != 302 {
 		t.Errorf("anon expired: %d", rec.Code)
 	}
 }
@@ -365,7 +365,7 @@ func TestTrashedAndExpired(t *testing.T) {
 func TestAccessMatrix(t *testing.T) {
 	e := newEnv(t, nil)
 	pwHash, _ := auth.HashPassword("page-pw")
-	login := "/login?next=/page/m/"
+	login := "/login?next=/page/m"
 	pwLogin := "/_pa/login/m"
 
 	type row struct {
@@ -400,9 +400,9 @@ func TestAccessMatrix(t *testing.T) {
 		for _, r := range rows {
 			var rec *httptest.ResponseRecorder
 			if c := r.cookie(cur); c != nil {
-				rec = e.get("/page/m/", c)
+				rec = e.get("/embed/m/", c)
 			} else {
-				rec = e.get("/page/m/")
+				rec = e.get("/embed/m/")
 			}
 			want := r.want[mode]
 			if want == "200" {
@@ -412,6 +412,18 @@ func TestAccessMatrix(t *testing.T) {
 			} else if rec.Code != 302 || rec.Header().Get("Location") != want || rec.Body.Len() != 0 {
 				t.Errorf("%s/%s: %d loc=%q, want %q", mode, r.name, rec.Code, rec.Header().Get("Location"), want)
 			}
+			// The framed and full shells answer exactly like /embed/.
+			for _, sp := range []string{"/page/m", "/full/m"} {
+				var sr *httptest.ResponseRecorder
+				if c := r.cookie(cur); c != nil {
+					sr = e.get(sp, c)
+				} else {
+					sr = e.get(sp)
+				}
+				if sr.Code != rec.Code || sr.Header().Get("Location") != rec.Header().Get("Location") {
+					t.Errorf("%s/%s %s: %d loc=%q, embed %d loc=%q", mode, r.name, sp, sr.Code, sr.Header().Get("Location"), rec.Code, rec.Header().Get("Location"))
+				}
+			}
 		}
 	}
 
@@ -419,15 +431,15 @@ func TestAccessMatrix(t *testing.T) {
 	e.setMode(p.ID, db.ShareLink, "")
 	cur, _ := e.db.GetPageByID(context.Background(), p.ID)
 	g := e.grant(cur, auth.GrantLink, cur.ShareEpoch)
-	if e.get("/page/m/", g).Code != 200 {
+	if e.get("/embed/m/", g).Code != 200 {
 		t.Fatal("fresh grant rejected")
 	}
 	e.setMode(p.ID, db.ShareLink, "")
-	if rec := e.get("/page/m/", g); rec.Code != 302 {
+	if rec := e.get("/embed/m/", g); rec.Code != 302 {
 		t.Errorf("grant survived epoch bump: %d", rec.Code)
 	}
 	// Version paths use the same grant check.
-	if rec := e.get("/page/m@1/"); rec.Code != 302 {
+	if rec := e.get("/embed/m@1/"); rec.Code != 302 {
 		t.Errorf("version path open: %d", rec.Code)
 	}
 }
@@ -437,18 +449,18 @@ func TestNoOracle(t *testing.T) {
 	e.seed("exists", db.SharePrivate, map[string]string{"index.html": "x"})
 	tr := e.seed("trashed", db.SharePrivate, map[string]string{"index.html": "x"})
 	_ = e.db.TrashPage(context.Background(), tr.ID, db.TrashManual)
-	a, b, c := e.get("/page/exists/"), e.get("/page/trashed/"), e.get("/page/unknown/")
+	a, b, c := e.get("/embed/exists/"), e.get("/embed/trashed/"), e.get("/embed/unknown/")
 	for _, rec := range []*httptest.ResponseRecorder{a, b, c} {
 		if rec.Code != 302 || rec.Body.Len() != 0 {
 			t.Fatalf("%d %q", rec.Code, rec.Body.String())
 		}
 	}
 	// Same shape for every slug: only the page's own id in `next`.
-	if a.Header().Get("Location") != "/login?next=/page/exists/" || c.Header().Get("Location") != "/login?next=/page/unknown/" {
+	if a.Header().Get("Location") != "/login?next=/page/exists" || c.Header().Get("Location") != "/login?next=/page/unknown" {
 		t.Errorf("%q %q", a.Header().Get("Location"), c.Header().Get("Location"))
 	}
 	// Version of a private page: same redirect whether or not it exists.
-	if x, y := e.get("/page/exists@1/"), e.get("/page/exists@9/"); x.Header().Get("Location") != "/login?next=/page/exists/" || y.Header().Get("Location") != x.Header().Get("Location") {
+	if x, y := e.get("/embed/exists@1/"), e.get("/embed/exists@9/"); x.Header().Get("Location") != "/login?next=/page/exists" || y.Header().Get("Location") != x.Header().Get("Location") {
 		t.Errorf("version oracle: %q %q", x.Header().Get("Location"), y.Header().Get("Location"))
 	}
 }
@@ -463,7 +475,7 @@ func TestSecretLink(t *testing.T) {
 	}
 
 	rec := e.get("/_pa/s/lnk/" + secret)
-	if rec.Code != 302 || rec.Header().Get("Location") != "/page/lnk/" {
+	if rec.Code != 302 || rec.Header().Get("Location") != "/page/lnk" {
 		t.Fatalf("%d %v", rec.Code, rec.Header())
 	}
 	var gc *http.Cookie
@@ -473,7 +485,7 @@ func TestSecretLink(t *testing.T) {
 	if gc == nil || gc.Name != "__Host-pa_g_lnk" || !gc.HttpOnly || !gc.Secure || gc.Path != "/" || gc.SameSite != http.SameSiteLaxMode {
 		t.Fatalf("cookie %+v", gc)
 	}
-	if rec := e.get("/page/lnk/", gc); rec.Code != 200 || rec.Header().Get("Set-Cookie") != "" {
+	if rec := e.get("/embed/lnk/", gc); rec.Code != 200 || rec.Header().Get("Set-Cookie") != "" {
 		t.Errorf("with grant: %d", rec.Code)
 	}
 
@@ -485,13 +497,13 @@ func TestSecretLink(t *testing.T) {
 	}
 	// Rotated secret: old one fails.
 	e.setMode(p.ID, db.ShareLink, "")
-	if rec := e.get("/_pa/s/lnk/" + secret); rec.Header().Get("Location") == "/page/lnk/" {
+	if rec := e.get("/_pa/s/lnk/" + secret); rec.Header().Get("Location") == "/page/lnk" {
 		t.Error("old secret still works")
 	}
 	// Not link mode: same as wrong secret.
 	e.setMode(p.ID, db.SharePublic, "")
 	cur, _ := e.db.GetPageByID(context.Background(), p.ID)
-	if rec := e.get("/_pa/s/lnk/" + auth.LinkSecret(secretKey, auth.PageKey(cur.Slug, cur.ID, cur.CreatedAt), cur.ShareEpoch)); rec.Header().Get("Location") == "/page/lnk/" {
+	if rec := e.get("/_pa/s/lnk/" + auth.LinkSecret(secretKey, auth.PageKey(cur.Slug, cur.ID, cur.CreatedAt), cur.ShareEpoch)); rec.Header().Get("Location") == "/page/lnk" {
 		t.Error("secret accepted in public mode")
 	}
 }
@@ -519,16 +531,16 @@ func TestPasswordLogin(t *testing.T) {
 		t.Errorf("wrong: %d", rec.Code)
 	}
 	ok := post("page-pw")
-	if ok.Code != 302 || ok.Header().Get("Location") != "/page/pw/" || len(ok.Result().Cookies()) != 1 {
+	if ok.Code != 302 || ok.Header().Get("Location") != "/page/pw" || len(ok.Result().Cookies()) != 1 {
 		t.Fatalf("good: %d %v", ok.Code, ok.Header())
 	}
-	if e.get("/page/pw/", ok.Result().Cookies()[0]).Code != 200 {
+	if e.get("/embed/pw/", ok.Result().Cookies()[0]).Code != 200 {
 		t.Error("grant from password login rejected")
 	}
 
 	// Non-password page: form route answers like private.
 	e.seed("other", db.SharePublic, map[string]string{"index.html": "x"})
-	if rec := e.get("/_pa/login/other"); rec.Code != 302 || rec.Header().Get("Location") != "/login?next=/page/other/" {
+	if rec := e.get("/_pa/login/other"); rec.Code != 302 || rec.Header().Get("Location") != "/login?next=/page/other" {
 		t.Errorf("non-password: %d %v", rec.Code, rec.Header())
 	}
 
@@ -551,22 +563,22 @@ func TestLastViewedThrottle(t *testing.T) {
 		}
 		return *cur.LastViewedAt
 	}
-	e.get("/page/nope/") // no 200: no write
+	e.get("/embed/nope/") // no 200: no write
 	if viewed() != 0 {
 		t.Fatal("written early")
 	}
 	t0 := e.now
-	e.get("/page/v/")
+	e.get("/embed/v/")
 	if viewed() != t0.Unix() {
 		t.Fatalf("first view: %d", viewed())
 	}
 	e.now = t0.Add(30 * time.Minute)
-	e.get("/page/v/")
+	e.get("/embed/v/")
 	if viewed() != t0.Unix() {
 		t.Error("written again within the hour")
 	}
 	e.now = t0.Add(61 * time.Minute)
-	e.get("/page/v/")
+	e.get("/embed/v/")
 	if viewed() != e.now.Unix() {
 		t.Error("not written after the hour")
 	}

@@ -51,5 +51,5 @@ func (a *API) compare(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) compareURL(slug string, x, y int64) string {
 	return strings.TrimRight(a.deps.Config.PublicURL, "/") + "/page/" + slug + "@" +
-		strconv.FormatInt(x, 10) + "~" + strconv.FormatInt(y, 10) + "/"
+		strconv.FormatInt(x, 10) + "~" + strconv.FormatInt(y, 10)
 }

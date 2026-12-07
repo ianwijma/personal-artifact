@@ -76,16 +76,16 @@ check "whoami" test "$(jq -r .token_label <<<"$J")" = "e2e"
 # The server gives the page ID; keep it and pass --id to update.
 J="$(pa publish "$WORK/src/hello.html" --tag e2e --json)"
 ID_HTML="$(jq -r .slug <<<"$J")"
-check "publish html" test "$(jq -r .url <<<"$J")" = "$BASE/page/$ID_HTML/"
+check "publish html" test "$(jq -r .url <<<"$J")" = "$BASE/page/$ID_HTML"
 check "publish html created" test "$(jq -r .created <<<"$J")" = "true"
 
 J="$(pa publish "$WORK/src/notes.md" --json)"
 ID_MD="$(jq -r .slug <<<"$J")"
-check "publish markdown" test "$(jq -r .url <<<"$J")" = "$BASE/page/$ID_MD/"
+check "publish markdown" test "$(jq -r .url <<<"$J")" = "$BASE/page/$ID_MD"
 
 J="$(pa publish "$WORK/src/site" --json)"
 ID_SITE="$(jq -r .slug <<<"$J")"
-check "publish folder" test "$(jq -r .url <<<"$J")" = "$BASE/page/$ID_SITE/"
+check "publish folder" test "$(jq -r .url <<<"$J")" = "$BASE/page/$ID_SITE"
 
 J="$(pa publish "$WORK/src/hello.html" --id "$ID_HTML" --tag e2e --json)"
 check "re-publish idempotent (created:false)" test "$(jq -r .created <<<"$J")" = "false"
@@ -96,8 +96,8 @@ check "publish: --slug is a usage error (exit 2)" bash -c "XDG_CONFIG_HOME='$WOR
 check "list contains $ID_HTML" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa list --json | jq -e '.pages[] | select(.slug==\"$ID_HTML\")'"
 
 echo "== viewing"
-CODE="$(status "$BASE/page/$ID_HTML/")"
-LOC="$(curl -s -o /dev/null -w '%{redirect_url}' "$BASE/page/$ID_HTML/")"
+CODE="$(status "$BASE/embed/$ID_HTML/")"
+LOC="$(curl -s -o /dev/null -w '%{redirect_url}' "$BASE/embed/$ID_HTML/")"
 if [ "$CODE" = "302" ] && [[ "$LOC" == *"/login"* ]]; then ok "private page redirects to /login"; else bad "private page redirects to /login (got $CODE $LOC)"; fi
 
 J="$(pa share $ID_HTML --link --json)"
@@ -105,35 +105,35 @@ SECRET_URL="$(jq -r .secret_url <<<"$J")"
 JAR="$WORK/jar"
 CODE="$(status -c "$JAR" -b "$JAR" "$SECRET_URL")"
 check "secret link answers 302" test "$CODE" = "302"
-CODE="$(status -c "$JAR" -b "$JAR" "$BASE/page/$ID_HTML/")"
+CODE="$(status -c "$JAR" -b "$JAR" "$BASE/embed/$ID_HTML/")"
 check "link grant: page 200" test "$CODE" = "200"
-check "link grant: page content" body_has "html-marker-1" -b "$JAR" "$BASE/page/$ID_HTML/"
+check "link grant: page content" body_has "html-marker-1" -b "$JAR" "$BASE/embed/$ID_HTML/"
 
 pa share $ID_MD --public --json >/dev/null
-check "public md: 200 unauth" test "$(status "$BASE/page/$ID_MD/")" = "200"
-check "public md: rendered HTML" body_has "<h1" "$BASE/page/$ID_MD/"
-check "public md: content" body_has "md-marker-2" "$BASE/page/$ID_MD/"
+check "public md: 200 unauth" test "$(status "$BASE/embed/$ID_MD/")" = "200"
+check "public md: rendered HTML" body_has "<h1" "$BASE/embed/$ID_MD/"
+check "public md: content" body_has "md-marker-2" "$BASE/embed/$ID_MD/"
 
 pa share $ID_SITE --public --json >/dev/null
-check "public folder: index 200" test "$(status "$BASE/page/$ID_SITE/")" = "200"
-check "public folder: asset 200" test "$(status "$BASE/page/$ID_SITE/app.css")" = "200"
-check "public folder: asset content" body_has "123456" "$BASE/page/$ID_SITE/app.css"
+check "public folder: index 200" test "$(status "$BASE/embed/$ID_SITE/")" = "200"
+check "public folder: asset 200" test "$(status "$BASE/embed/$ID_SITE/app.css")" = "200"
+check "public folder: asset content" body_has "123456" "$BASE/embed/$ID_SITE/app.css"
 
 printf 'e2e-page-pw' | pa share $ID_HTML --password-stdin --json >/dev/null
-check "password page: unauth not 200" test "$(status "$BASE/page/$ID_HTML/")" != "200"
+check "password page: unauth not 200" test "$(status "$BASE/embed/$ID_HTML/")" != "200"
 PJAR="$WORK/pjar"
 CODE="$(status -c "$PJAR" -b "$PJAR" --data-urlencode "password=e2e-page-pw" "$BASE/_pa/login/$ID_HTML")"
 check "password login 302" test "$CODE" = "302"
-check "password grant: page 200" test "$(status -b "$PJAR" "$BASE/page/$ID_HTML/")" = "200"
-check "password grant: content" body_has "html-marker-1" -b "$PJAR" "$BASE/page/$ID_HTML/"
+check "password grant: page 200" test "$(status -b "$PJAR" "$BASE/embed/$ID_HTML/")" = "200"
+check "password grant: content" body_has "html-marker-1" -b "$PJAR" "$BASE/embed/$ID_HTML/"
 
 echo "== trash"
 pa rm $ID_MD --json >/dev/null
-CODE="$(status "$BASE/page/$ID_MD/")"
+CODE="$(status "$BASE/embed/$ID_MD/")"
 check "rm: page not served (got $CODE)" test "$CODE" != "200"
 check "list --trash contains $ID_MD" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa list --trash --json | jq -e '.pages[] | select(.slug==\"$ID_MD\")'"
 pa restore $ID_MD --json >/dev/null
-check "restore: served again" test "$(status "$BASE/page/$ID_MD/")" = "200"
+check "restore: served again" test "$(status "$BASE/embed/$ID_MD/")" = "200"
 
 echo "== gallery"
 GJAR="$WORK/gjar"
@@ -158,20 +158,21 @@ check "pull: index.html" test -f "$WORK/pulled/index.html"
 check "pull: app.css" test -f "$WORK/pulled/app.css"
 
 echo "== runtime (M4)"
-check "runtime: script tag injected into HTML" body_has "data-pa-page=\"$ID_SITE\"" "$BASE/page/$ID_SITE/"
-check "runtime: tag injected once" test "$(curl -s "$BASE/page/$ID_SITE/" | grep -o '/_pa/assets/runtime-' | wc -l)" = "1"
-check "runtime: CSS not modified" bash -c '! curl -s "$1" | grep "data-pa-page" >/dev/null' _ "$BASE/page/$ID_SITE/app.css"
-check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-9.js")" = "200"
-check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-9.js"
+check "runtime: script tag injected into HTML" body_has "data-pa-page=\"$ID_SITE\"" "$BASE/embed/$ID_SITE/"
+check "runtime: tag injected once" test "$(curl -s "$BASE/embed/$ID_SITE/" | grep -o '/_pa/assets/runtime-' | wc -l)" = "1"
+check "runtime: CSS not modified" bash -c '! curl -s "$1" | grep "data-pa-page" >/dev/null' _ "$BASE/embed/$ID_SITE/app.css"
+check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-10.js")" = "200"
+check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-10.js"
 J="$(pa share $ID_SITE --link --expire 7d --json)"
 check "share expire: share_expires_at set" test "$(jq -r '.share_expires_at // empty' <<<"$J")" != ""
 
 echo "== comments (M5)"
 printf 'e2e note' | pa comments add $ID_SITE --body-stdin --json >/dev/null
 check "comments: add then list shows it" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa comments $ID_SITE --json | jq -e '.comments[] | select(.body==\"e2e note\" and .author_kind==\"agent\")'"
-check "comments: review view 200 with session" test "$(status -b "$GJAR" "$BASE/review/$ID_SITE")" = "200"
+check "comments: review redirects to the framed page" test "$(status -b "$GJAR" "$BASE/review/$ID_SITE")" = "302"
+check "framed shell 200 with session" test "$(status -b "$GJAR" "$BASE/page/$ID_SITE")" = "200"
 pa share $ID_SITE --public --comments on --json >/dev/null
-PAGE_HTML="$(curl -s "$BASE/page/$ID_SITE/")"
+PAGE_HTML="$(curl -s "$BASE/embed/$ID_SITE/")"
 PTOKEN="$(printf '%s' "$PAGE_HTML" | grep -o 'data-pa-token="[^"]*"' | cut -d'"' -f2 | sed -n 1p || true)"
 check "comments: viewer can post with the page token (setting on)" test "$(status -X POST -H "Authorization: PA-Page $PTOKEN" -H 'Content-Type: application/json' -d '{"name":"Ann","body":"from a viewer"}' "$BASE/_pa/comments/$ID_SITE")" = "201"
 # Counts are flushed every 60 s: wait for the first flush.
@@ -188,14 +189,14 @@ printf '<!doctype html><html><head><title>Site</title></head><body><p>site-marke
 pa publish "$WORK/src/site" --id $ID_SITE --json >/dev/null
 J="$(pa compare $ID_SITE 1 2 --json)"
 check "compare: added_words > 0" test "$(jq -r .added_words <<<"$J")" -gt 0
-check "compare: view has pa-add marks" body_has 'pa-add' -b "$GJAR" "$BASE/page/$ID_SITE@1~2/"
-check "print: view references the print asset" body_has '/_pa/assets/print-' "$BASE/page/$ID_SITE/?_pa=print"
+check "compare: view has pa-add marks" body_has 'pa-add' -b "$GJAR" "$BASE/embed/$ID_SITE@1~2/"
+check "print: view references the print asset" body_has '/_pa/assets/print-' "$BASE/embed/$ID_SITE/?_pa=print"
 
 echo "== page services (M7)"
 printf '{"n":1}' | pa data $ID_SITE set k1 --value-stdin --json >/dev/null
 J="$(pa data $ID_SITE get k1 --json)"
 check "data: set then get round trip" test "$(jq -r .value.n <<<"$J")" = "1"
-check "data: runtime has pa.data" body_has "pa.data" "$BASE/_pa/assets/runtime-9.js"
+check "data: runtime has pa.data" body_has "pa.data" "$BASE/_pa/assets/runtime-10.js"
 printf 'e2e-secret-value' | pa secret set e2e-key --upstream https://example.com --header "Authorization: Bearer {{value}}" --value-stdin --json >/dev/null
 J="$(pa secret list --json)"
 check "secret: list has the name" jq -e '.secrets[] | select(.name=="e2e-key")' <<<"$J"

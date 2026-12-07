@@ -28,7 +28,7 @@ func TestRuntimeInjection(t *testing.T) {
 		"app.js":     "var a = '<head>';",
 	})
 
-	rec := e.get("/page/pub/")
+	rec := e.get("/embed/pub/")
 	body := rec.Body.String()
 	if rec.Code != 200 || strings.Count(body, "<script src=\"/_pa/assets/runtime-") != 1 {
 		t.Fatalf("html: %d %q", rec.Code, body)
@@ -44,14 +44,14 @@ func TestRuntimeInjection(t *testing.T) {
 	if err := e.db.UpdatePage(t.Context(), p.ID, db.PagePatch{ViewerComments: &on}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(e.get("/page/pub/").Body.String(), `data-pa-comments="true"`) {
+	if !strings.Contains(e.get("/embed/pub/").Body.String(), `data-pa-comments="true"`) {
 		t.Error("viewer comments on must say data-pa-comments=true")
 	}
-	if strings.Contains(e.get("/page/pub@1/").Body.String(), `data-pa-current="true"`) {
+	if strings.Contains(e.get("/embed/pub@1/").Body.String(), `data-pa-current="true"`) {
 		t.Error("version path must say data-pa-current=false")
 	}
 
-	if js := e.get("/page/pub/app.js").Body.String(); js != "var a = '<head>';" {
+	if js := e.get("/embed/pub/app.js").Body.String(); js != "var a = '<head>';" {
 		t.Errorf("non-HTML was changed: %q", js)
 	}
 	asset := e.get(runtime.AssetPath)
@@ -62,7 +62,7 @@ func TestRuntimeInjection(t *testing.T) {
 
 	off := newEnv(t, nil) // PA_RUNTIME off
 	off.seed("pub", db.SharePublic, map[string]string{"index.html": "<head></head>"})
-	if b := off.get("/page/pub/").Body.String(); b != "<head></head>" {
+	if b := off.get("/embed/pub/").Body.String(); b != "<head></head>" {
 		t.Errorf("runtime off still injects: %q", b)
 	}
 }
@@ -73,7 +73,7 @@ func TestRuntimeTokenKind(t *testing.T) {
 	signer := runtime.Signer{Key: secretKey, TTL: time.Hour}
 	kind := func(cookies ...*http.Cookie) string {
 		t.Helper()
-		m := tokRe.FindStringSubmatch(e.get("/page/pub/", cookies...).Body.String())
+		m := tokRe.FindStringSubmatch(e.get("/embed/pub/", cookies...).Body.String())
 		if m == nil {
 			t.Fatal("no token in page")
 		}
@@ -92,7 +92,7 @@ func TestRuntimeTokenKind(t *testing.T) {
 	if k := kind(e.owner); k != runtime.KindOwner {
 		t.Errorf("owner visit: %q", k)
 	}
-	rec := e.get("/page/pub/", e.owner)
+	rec := e.get("/embed/pub/", e.owner)
 	if rec.Header().Get("Cache-Control") != "private, no-cache" || rec.Header().Get("Vary") != "Cookie" {
 		t.Errorf("owner on public page: cc=%q vary=%q", rec.Header().Get("Cache-Control"), rec.Header().Get("Vary"))
 	}

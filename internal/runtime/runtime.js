@@ -95,8 +95,8 @@
   // page styles do not leak in. Only on current-version paths.
   // Print view (?_pa=print): no reload bar, no comment UI.
   var printing = /[?&]_pa=print(&|$)/.test(location.search);
-  // Compare view (/page/<id>@a~b/): marks are not in version b, so no comments.
-  var comparing = /^\/page\/[^\/]*@\d+~\d+(\/|$)/.test(location.pathname);
+  // Compare view (/embed/<id>@a~b/): marks are not in version b, so no comments.
+  var comparing = /^\/embed\/[^\/]*@\d+~\d+(\/|$)/.test(location.pathname);
 
   rt.features.push(function () {
     if (printing || !rt.current || !window.EventSource) return;
@@ -190,7 +190,7 @@
   }
 
   function pagePath() {
-    var p = location.pathname.replace(/^\/page\/[^\/]+\//, '');
+    var p = location.pathname.replace(/^\/embed\/[^\/]+\//, '');
     try { p = decodeURIComponent(p); } catch (x) { /* keep raw */ }
     return (p === '' || p.slice(-1) === '/') ? p + 'index.html' : p;
   }
@@ -282,20 +282,27 @@
     });
   }
 
-  // Review mode: inside a frame (the gallery review view). It starts with
-  // ?_pa=review or with the first valid pa:anchors message from the parent, so
-  // it survives a link inside the frame that drops the query.
+  // Frame mode: inside the app shell frame. It starts with ?_pa=review or with
+  // the first valid pa:anchors message from the parent, so it survives a link
+  // inside the frame that drops the query. The link relay is always on once
+  // enabled; the selection "Comment" button only when select is true.
   rt.features.push(function () {
     if (printing || comparing || window.parent === window) return;
-    var on = false;
-    function enable() {
+    var on = false, selecting = false;
+    function enable(select) {
+      if (select && !selecting) {
+        selecting = true;
+        selectionButton(function (anchor) {
+          window.parent.postMessage({ type: 'pa:select', anchor: anchor }, rt.origin);
+        });
+      }
       if (on) return;
       on = true;
       // The sandboxed frame has no cookie on its own navigations: ask the parent to load the link.
       document.addEventListener('click', function (e) {
         var a = e.target && e.target.closest && e.target.closest('a[href]');
         if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey ||
-            (a.target && a.target !== '_self') || a.pathname.indexOf('/page/') !== 0) return;
+            (a.target && a.target !== '_self') || a.pathname.indexOf('/embed/') !== 0) return;
         // The sandbox gives location.origin the value "null": compare with the configured origin.
         if (a.origin !== rt.origin) return;
         // Same document, only the hash differs: let the browser jump in the page.
@@ -303,16 +310,13 @@
         e.preventDefault();
         window.parent.postMessage({ type: 'pa:navigate', href: a.pathname + a.search }, rt.origin);
       });
-      selectionButton(function (anchor) {
-        window.parent.postMessage({ type: 'pa:select', anchor: anchor }, rt.origin);
-      });
     }
-    if (/[?&]_pa=review(&|$)/.test(location.search)) enable();
+    if (/[?&]_pa=review(&|$)/.test(location.search)) enable(true);
     window.addEventListener('message', function (e) {
       if (e.source !== window.parent || (rt.origin && e.origin !== rt.origin)) return;
       var d = e.data;
       if (!d || d.type !== 'pa:anchors' || !Array.isArray(d.anchors)) return;
-      enable();
+      enable(d.select !== false);
       var m = textModel(), result = {}, ranges = [], here = pagePath();
       d.anchors.forEach(function (it) {
         if (!it || !it.anchor) return;

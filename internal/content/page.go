@@ -65,47 +65,22 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	seg, sub, hasSlash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/page/"), "/")
+	seg, sub, hasSlash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/embed/"), "/")
 	slug, ver, cmp, ok := parseSeg(seg)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	if !hasSlash {
-		redirect(w, r, "/page/"+seg+"/", http.StatusMovedPermanently)
+		redirect(w, r, "/embed/"+seg+"/", http.StatusMovedPermanently)
 		return
 	}
 	sub = "/" + sub
 	ctx := r.Context()
-	now := s.deps.Now()
 
-	owner := s.deps.Auth.OwnerFromRequest(r)
-	p, err := s.deps.DB.GetPageBySlug(ctx, slug)
-	missing := errors.Is(err, db.ErrNotFound)
-	if err != nil && !missing {
-		s.fail(w, "get page", err)
+	p, owner, ok := s.checkAccess(w, r, slug)
+	if !ok {
 		return
-	}
-	dead := !missing && (p.TrashedAt != nil || (p.ExpiresAt != nil && *p.ExpiresAt <= now.Unix()))
-
-	if owner {
-		if missing {
-			http.NotFound(w, r)
-			return
-		}
-		if dead {
-			gone(w)
-			return
-		}
-	} else {
-		if missing || dead {
-			redirect(w, r, loginURL(slug), http.StatusFound)
-			return
-		}
-		if to := s.denyRedirect(r, p, now); to != "" {
-			redirect(w, r, to, http.StatusFound)
-			return
-		}
 	}
 
 	// Access granted. Resolve version and file.
@@ -146,7 +121,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if to != "" {
-		redirect(w, r, "/page/"+seg+to, http.StatusMovedPermanently)
+		redirect(w, r, "/embed/"+seg+to, http.StatusMovedPermanently)
 		return
 	}
 	status := http.StatusOK
@@ -177,14 +152,9 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	if !public {
 		h.Set("Vary", "Cookie")
 	}
-	kind := runtime.KindPublic
-	switch {
-	case owner:
+	kind := viewerKind(p.ShareMode)
+	if owner {
 		kind = runtime.KindOwner
-	case p.ShareMode == db.ShareLink:
-		kind = runtime.KindLink
-	case p.ShareMode == db.SharePassword:
-		kind = runtime.KindPassword
 	}
 	s.serveFile(w, r, p, vf, status, view{
 		version: vnum, current: ver == 0 && cmp == 0, kind: kind,
@@ -192,7 +162,53 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// view describes what a /page/ request resolved to, for the runtime tag.
+// viewerKind is the page token kind of a non-owner viewer.
+func viewerKind(mode string) string {
+	switch mode {
+	case db.ShareLink:
+		return runtime.KindLink
+	case db.SharePassword:
+		return runtime.KindPassword
+	}
+	return runtime.KindPublic
+}
+
+// checkAccess is the access matrix shared by /embed/, /page/ and /full/. When
+// it returns ok=false the response (404, 410 or redirect) is already written.
+func (s *Server) checkAccess(w http.ResponseWriter, r *http.Request, slug string) (p db.Page, owner, ok bool) {
+	now := s.deps.Now()
+	owner = s.deps.Auth.OwnerFromRequest(r)
+	p, err := s.deps.DB.GetPageBySlug(r.Context(), slug)
+	missing := errors.Is(err, db.ErrNotFound)
+	if err != nil && !missing {
+		s.fail(w, "get page", err)
+		return p, owner, false
+	}
+	dead := !missing && (p.TrashedAt != nil || (p.ExpiresAt != nil && *p.ExpiresAt <= now.Unix()))
+
+	if owner {
+		if missing {
+			http.NotFound(w, r)
+			return p, owner, false
+		}
+		if dead {
+			gone(w)
+			return p, owner, false
+		}
+		return p, owner, true
+	}
+	if missing || dead {
+		redirect(w, r, loginURL(slug), http.StatusFound)
+		return p, owner, false
+	}
+	if to := s.denyRedirect(r, p, now); to != "" {
+		redirect(w, r, to, http.StatusFound)
+		return p, owner, false
+	}
+	return p, owner, true
+}
+
+// view describes what an /embed/ request resolved to, for the runtime tag.
 type view struct {
 	version int64
 	current bool
@@ -387,7 +403,7 @@ func loginURL(slug string) string {
 	if !slugRe.MatchString(slug) {
 		return "/login"
 	}
-	return "/login?next=/page/" + slug + "/"
+	return "/login?next=/page/" + slug
 }
 
 func redirect(w http.ResponseWriter, r *http.Request, to string, code int) {

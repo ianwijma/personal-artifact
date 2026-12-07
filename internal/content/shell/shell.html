@@ -1,0 +1,61 @@
+{{define "icon"}}<svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{if eq . "back"}}<path d="M15 6l-6 6 6 6"/>{{else if eq . "com"}}<path d="M5 5h14v10H10l-4 4v-4H5z"/>{{else if eq . "print"}}<path d="M7 9V4h10v5M7 17H5v-6h14v6h-2M7 14h10v6H7z"/>{{else if eq . "share"}}<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.2 11l6.6-3.7M8.2 13l6.6 3.7"/>{{else if eq . "ver"}}<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>{{else if eq . "trash"}}<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>{{else if eq . "det"}}<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/>{{else if eq . "app"}}<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>{{else if eq . "frame"}}<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>{{else if eq . "full"}}<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>{{else if eq . "link"}}<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>{{else if eq . "x"}}<path d="M6 6l12 12M18 6L6 18"/>{{end}}</svg>{{end}}
+
+{{define "shell"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Title}}</title>
+<link rel="stylesheet" href="{{.CSS}}">
+<script src="{{.JS}}" defer></script>
+</head>
+<body id="shell" class="{{if .Full}}full{{else}}framed{{end}}"
+ data-slug="{{.Slug}}" data-version="{{.Version}}" data-owner="{{.Owner}}" data-comments="{{.Comments}}"
+ data-token="{{.Token}}" data-open-comments="{{.OpenComments}}" data-embed-url="{{.EmbedURL}}"
+ data-mode="{{if .Full}}full{{else}}page{{end}}">
+{{if .Full}}
+<button type="button" id="menu-btn" class="rb" aria-label="Menu" aria-haspopup="true" aria-expanded="false">{{template "icon" "app"}}</button>
+<nav id="menu" class="menu" hidden>
+<div class="hd"><b class="t">{{.Title}}</b><span class="ver">{{.VersionLabel}}</span></div>
+{{if .Comments}}<button type="button" class="mi" id="act-comments">{{template "icon" "com"}}<span>Comments</span></button>{{end}}
+<a class="mi" id="act-print" href="{{.PrintURL}}" target="_blank" rel="noopener">{{template "icon" "print"}}<span>Print</span></a>
+<button type="button" class="mi" id="act-embed">{{template "icon" "link"}}<span>Copy embed link</span></button>
+<a class="mi sw" id="act-framed" href="{{.FramedURL}}">{{template "icon" "frame"}}<span>Framed view</span></a>
+{{if .Owner}}<div class="hr"></div>
+<a class="mi" id="act-overview" href="/">{{template "icon" "back"}}<span>Overview</span></a>
+<button type="button" class="mi" id="act-share">{{template "icon" "share"}}<span>Share</span></button>
+<button type="button" class="mi" id="act-versions">{{template "icon" "ver"}}<span>Versions</span></button>
+<button type="button" class="mi" id="act-trash">{{template "icon" "trash"}}<span>Trash</span></button>
+<a class="mi" id="act-details" href="/details/{{.Slug}}">{{template "icon" "det"}}<span>Details</span></a>{{end}}
+</nav>
+{{else}}
+<header id="bar" class="bar">
+{{if .Owner}}<a class="act own" id="act-overview" href="/">{{template "icon" "back"}}<span>Overview</span></a><span class="sep"></span>{{end}}
+<span class="t" title="{{.Title}}">{{.Title}}</span><span class="ver">{{.VersionLabel}}</span>
+<span class="sp"></span>
+{{if .Comments}}<button type="button" class="act" id="act-comments">{{template "icon" "com"}}<span>Comments</span></button>{{end}}
+<a class="act" id="act-print" href="{{.PrintURL}}" target="_blank" rel="noopener">{{template "icon" "print"}}<span>Print</span></a>
+<button type="button" class="act" id="act-embed">{{template "icon" "link"}}<span>Copy embed link</span></button>
+{{if .Owner}}<span class="sep"></span>
+<button type="button" class="act own" id="act-share">{{template "icon" "share"}}<span>Share</span></button>
+<button type="button" class="act own" id="act-versions">{{template "icon" "ver"}}<span>Versions</span></button>
+<button type="button" class="act own" id="act-trash">{{template "icon" "trash"}}<span>Trash</span></button>
+<a class="act own" id="act-details" href="/details/{{.Slug}}">{{template "icon" "det"}}<span>Details</span></a>{{end}}
+<span class="sep"></span>
+<a class="act" id="act-full" href="{{.FullURL}}">{{template "icon" "full"}}<span>Full page</span></a>
+</header>
+{{end}}
+<main id="stage">
+<iframe id="frame" title="{{.Title}}" src="{{.FrameSrc}}"{{if .Sandbox}} sandbox="{{.Sandbox}}"{{end}}></iframe>
+{{if .Comments}}<aside id="comments-panel" class="panel" hidden aria-label="Comments">
+<div class="ph"><b>Comments</b><button type="button" class="x" id="comments-close" aria-label="Close">{{template "icon" "x"}}</button></div>
+<div id="comments-body"></div>
+</aside>{{end}}
+{{if .Owner}}<div id="share-pop" class="pop" hidden role="dialog" aria-label="Share"></div>
+<div id="versions-pop" class="pop" hidden role="dialog" aria-label="Versions"></div>{{end}}
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
+{{end}}
