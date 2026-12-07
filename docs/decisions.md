@@ -1,0 +1,33 @@
+# Decisions
+
+Append only.
+
+| # | Date | Decision | Written into |
+|---|---|---|---|
+| D1 | 2026-12-07 | Viewers: the owner, plus share links for others. Private by default. | docs/report.html |
+| D2 | 2026-12-07 | Pilot plannotator/artifact-server before deciding to build. Done: ran v0.1.2 locally. | docs/report.html |
+| D3 | 2026-12-07 | Build our own server. Do not adopt or fork artifact-server. | docs/report.html, docs/spec.md |
+| D4 | 2026-12-07 | Server language: Go. | docs/report.html, docs/spec.md |
+| D5 | 2026-12-07 | No login provider on the homelab. The gallery gets its own simple owner login; no OIDC for now. | docs/report.html, docs/spec.md |
+| D6 | 2026-12-07 | Each page gets its own sub-address. Wildcard certificate comes from cert-manager with DNS, already available. | docs/report.html, docs/spec.md |
+| D7 | 2026-12-07 | Default file storage: cluster volume. S3-style stays available as one setting. | docs/report.html, docs/spec.md |
+| D8 | 2026-12-07 | Agents use CLI + skill only. No MCP server for now. | docs/report.html, docs/spec.md |
+| D9 | 2026-12-07 | No gallery previews in release 1. Title and tags only. | docs/spec.md |
+| D10 | 2026-12-07 | Replaces D6. Page link is `<domain>/page/<pageid>`. One domain, no sub-address per page, no wildcard certificate. User: "we are the ones using it, so we have control". Lead's reading (not the user's words): keep the cheap locked-frame header on page content by default, with a setting to turn it off. | docs/report.html, docs/spec.md |
+| D11 | 2026-12-07 | Pages may load scripts only from the same CDN list as Claude (cdnjs, jsDelivr, unpkg, Tailwind CDN, jQuery) and fonts from Google Fonts. One setting to add sites or open it up. | docs/report.html, docs/spec.md |
+| D12 | 2026-12-07 | A2UI (component-based pages) goes on the explore-later list. Not in release 1. | docs/report.html, docs/spec.md |
+| D13 | 2026-12-07 | CLI install: GitHub releases plus `go install`. | docs/spec.md |
+| D14 | 2026-12-07 | The skill publishes to the own server only when asked. It does not replace the built-in Artifact tool. | docs/spec.md |
+| D15 | 2026-12-07 | Pages may load outside images and media and call outside websites for data. Only scripts and fonts are limited (D11). | docs/spec.md |
+| D16 | 2026-12-07 | No build starts until the user has read docs/spec.md. | — |
+| D17 | 2026-12-07 | Replaces D12. A2UI is dropped completely. Not needed. | docs/report.html, docs/spec.md |
+| D19 | 2026-12-07 | Comments from share-link viewers: a per-page setting, off by default. | docs/spec.md |
+| D20 | 2026-12-07 | New version while a page is open: show a reload bar, do not reload by itself. | docs/spec.md |
+| D21 | 2026-12-07 | Version compare is Confluence-style: the page with added text marked green and removed text marked red. No image comparison, no headless browser. | docs/report.html, docs/spec.md |
+| D22 | 2026-12-07 | Export uses the browser's own print (clean print view, save as PDF). No image export, no Chromium container. | docs/report.html, docs/spec.md |
+| D23 | 2026-12-07 | Page data store: one shared store per page. No per-viewer data. | docs/spec.md |
+| D24 | 2026-12-07 | Secret-hiding proxy works only when the owner is logged in. Shared viewers cannot use the key. | docs/spec.md |
+| D25 | 2026-12-07 | The owner's own visits count as views. | docs/spec.md |
+| D26 | 2026-12-07 | With viewer comments on, share-link viewers see all comments and can reply. | docs/spec.md |
+| D27 | 2026-12-07 | Goal: reach an MVP as fast as possible with all milestones (M1-M7) implemented, so we can start using and testing it. Speed to a working whole comes before polish. | — |
+| D18 | 2026-12-07 | Every feature in the report's features table is in scope for the product (Core, Next and Later rows alike), so the product is complete. | docs/report.html, docs/spec.md |
