@@ -3,12 +3,15 @@ package content
 import (
 	"log/slog"
 	"net/http"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/ianwijma/personal-artifact/internal/auth"
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/markdown"
 )
 
 // Deps are the content server's dependencies. Later tasks add fields.
@@ -24,18 +27,96 @@ type Deps struct {
 // Server serves /page/ and /_pa/.
 type Server struct {
 	deps Deps
+	mux  *http.ServeMux
+
+	sandboxCSP string // empty = header not sent
+	sourcesCSP string // empty = header not sent
+
+	loginLimiter *auth.Limiter // password form: 10 failures per IP per page per 15 min
+
+	viewedMu sync.Mutex
+	viewed   map[int64]time.Time // last_viewed_at throttle, per page id
 }
 
-// New builds the content server.
+// New builds the content server. The page CSP is built once, here.
 func New(d Deps) *Server {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Server{deps: d}
+	if d.Logger == nil {
+		d.Logger = slog.Default()
+	}
+	s := &Server{
+		deps:         d,
+		loginLimiter: auth.NewLimiter(10, 15*time.Minute),
+		viewed:       map[int64]time.Time{},
+	}
+	s.sandboxCSP, s.sourcesCSP = PageCSP(d.Config)
+
+	s.mux = http.NewServeMux()
+	s.mux.Handle(markdown.AssetPrefix, markdown.Handler())
+	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
+	s.mux.HandleFunc("/_pa/login/{id}", s.passwordLogin)
+	s.mux.HandleFunc("/page/", s.servePage)
+	return s
 }
 
-// Handler returns the handler for every /page/ and /_pa/ path.
-// Stub: 404. Filled in by T12+.
-func (s *Server) Handler() http.Handler {
-	return http.NotFoundHandler()
+// Handler returns the handler for every /page/ and /_pa/ path (no prefix stripping).
+func (s *Server) Handler() http.Handler { return s.mux }
+
+const (
+	sandboxPolicy = "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
+
+	scriptCDNs = "https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.tailwindcss.com https://code.jquery.com"
+)
+
+// PageCSP builds the two Content-Security-Policy values of /page/ responses
+// (spec section 8). An empty result means that header is not sent.
+func PageCSP(c config.Config) (sandbox, sources string) {
+	if c.PageSandbox {
+		sandbox = sandboxPolicy
+	}
+	if c.PageSources == "open" {
+		return sandbox, ""
+	}
+	extra := ""
+	if len(c.PageSourcesExtra) > 0 {
+		extra = " " + strings.Join(c.PageSourcesExtra, " ")
+	}
+	sources = strings.Join([]string{
+		"default-src 'self' data: blob:",
+		"script-src 'self' 'unsafe-inline' 'unsafe-eval' " + scriptCDNs + extra,
+		"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com" + extra,
+		"font-src 'self' data: https://fonts.gstatic.com" + extra,
+		"img-src 'self' data: blob: https:",
+		"media-src 'self' data: blob: https:",
+		"connect-src 'self' data: blob: https: wss:",
+		"frame-ancestors 'self'",
+		"base-uri 'self'",
+		"form-action 'self'",
+	}, "; ")
+	return sandbox, sources
+}
+
+// setPageHeaders sets the headers every /page/ response carries.
+func (s *Server) setPageHeaders(h http.Header) {
+	if s.sandboxCSP != "" {
+		h.Add("Content-Security-Policy", s.sandboxCSP)
+	}
+	if s.sourcesCSP != "" {
+		h.Add("Content-Security-Policy", s.sourcesCSP)
+	}
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), usb=(), payment=()")
+	h.Set("X-Robots-Tag", "noindex, nofollow")
+	h.Set("Cache-Control", "private, no-cache")
+}
+
+// setHelperHeaders sets the headers of /_pa/ HTML helper responses.
+func setHelperHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "no-store")
 }

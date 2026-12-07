@@ -1,0 +1,297 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/ianwijma/personal-artifact/internal/auth"
+	"github.com/ianwijma/personal-artifact/internal/db"
+)
+
+func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		invalid("invalid_body", "body must be valid JSON").write(w)
+		return false
+	}
+	return true
+}
+
+// patchPage handles PATCH /pages/{slug}.
+func (a *API) patchPage(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.loadPage(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Title      *string         `json:"title"`
+		Tags       *[]string       `json:"tags"`
+		ExpiresAt  json.RawMessage `json:"expires_at"`
+		IdleExempt *bool           `json:"idle_exempt"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	patch := db.PagePatch{IdleExempt: body.IdleExempt, UpdatedByToken: tokenID(r)}
+	if body.Title != nil {
+		if *body.Title == "" || utf8.RuneCountInString(*body.Title) > maxTitleRunes {
+			invalid("invalid_title", "title must be 1-200 characters").write(w)
+			return
+		}
+		patch.Title = body.Title
+	}
+	var tags []string
+	if body.Tags != nil {
+		var e *apiErr
+		if tags, e = normTags(*body.Tags); e != nil {
+			e.write(w)
+			return
+		}
+	}
+	if body.ExpiresAt != nil {
+		if string(body.ExpiresAt) == "null" {
+			patch.ClearExpiresAt = true
+		} else {
+			var s string
+			if err := json.Unmarshal(body.ExpiresAt, &s); err != nil {
+				invalid("invalid_expire", "expires_at must be a string or null").write(w)
+				return
+			}
+			at, e := a.parseExpiry(s)
+			if e != nil {
+				e.write(w)
+				return
+			}
+			patch.ExpiresAt = &at
+		}
+	}
+	if err := a.deps.DB.UpdatePage(r.Context(), p.ID, patch); err != nil {
+		a.internal(w, err)
+		return
+	}
+	if body.Tags != nil {
+		if err := a.deps.DB.SetPageTags(r.Context(), p.ID, tags); err != nil {
+			a.internal(w, err)
+			return
+		}
+	}
+	a.respondPage(w, r, http.StatusOK, p.ID)
+}
+
+// rollback handles POST /pages/{slug}/rollback: a new version copying version n.
+func (a *API) rollback(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.loadPage(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		To *int64 `json:"to"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if body.To == nil {
+		invalid("invalid_body", "to is required").write(w)
+		return
+	}
+	ctx := r.Context()
+	src, err := a.deps.DB.GetVersion(ctx, p.ID, *body.To)
+	if errors.Is(err, db.ErrNotFound) {
+		auth.WriteError(w, http.StatusNotFound, "not_found", "no such version")
+		return
+	}
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	files, err := a.deps.DB.ListVersionFiles(ctx, src.ID)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	nv := src
+	nv.TokenID = tokenID(r)
+	_, v, err := a.deps.DB.PublishVersion(ctx, db.PublishParams{PageID: p.ID, TokenID: tokenID(r), Version: nv, Files: files})
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	labels, err := a.tokenLabels(ctx)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a.versionOut(v, labels, v.Number))
+}
+
+// share handles PUT /pages/{slug}/share.
+func (a *API) share(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.loadPage(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Mode     string  `json:"mode"`
+		Password *string `json:"password"`
+		Rotate   bool    `json:"rotate"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	patch, changed, e := sharePatch(p, body.Mode, body.Password, body.Rotate)
+	if e != nil {
+		e.write(w)
+		return
+	}
+	if changed {
+		patch.UpdatedByToken = tokenID(r)
+		if err := a.deps.DB.UpdatePage(r.Context(), p.ID, patch); err != nil {
+			a.internal(w, err)
+			return
+		}
+		var err error
+		if p, err = a.deps.DB.GetPageByID(r.Context(), p.ID); err != nil {
+			a.internal(w, err)
+			return
+		}
+	}
+	out := map[string]any{"mode": p.ShareMode, "url": a.pageURL(p.Slug)}
+	if p.ShareMode == db.ShareLink {
+		out["secret_url"] = a.secretURL(p)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// deletePage trashes a page; with ?purge=true it purges an already trashed one.
+func (a *API) deletePage(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.loadPage(w, r)
+	if !ok {
+		return
+	}
+	if r.URL.Query().Get("purge") == "true" {
+		if p.TrashedAt == nil {
+			auth.WriteError(w, http.StatusConflict, "conflict", "page must be in the trash before it can be purged")
+			return
+		}
+		if err := a.deps.DB.DeletePage(r.Context(), p.ID); err != nil {
+			a.internal(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if p.TrashedAt == nil {
+		if err := a.deps.DB.TrashPage(r.Context(), p.ID, db.TrashManual); err != nil {
+			a.internal(w, err)
+			return
+		}
+	}
+	a.respondPage(w, r, http.StatusOK, p.ID)
+}
+
+// restore handles POST /pages/{slug}/restore.
+func (a *API) restore(w http.ResponseWriter, r *http.Request) {
+	p, ok := a.loadPage(w, r)
+	if !ok {
+		return
+	}
+	err := a.deps.DB.RestoreTrashedPage(r.Context(), p.ID)
+	if errors.Is(err, db.ErrNotFound) {
+		auth.WriteError(w, http.StatusConflict, "conflict", "page is not in the trash")
+		return
+	}
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	a.respondPage(w, r, http.StatusOK, p.ID)
+}
+
+// --- tokens (owner session only) ---
+
+type tokenOut struct {
+	ID         int64   `json:"id"`
+	Label      string  `json:"label"`
+	Prefix     string  `json:"prefix"`
+	CreatedAt  string  `json:"created_at"`
+	LastUsedAt *string `json:"last_used_at"`
+	RevokedAt  *string `json:"revoked_at"`
+}
+
+func toTokenOut(t db.Token) tokenOut {
+	return tokenOut{ID: t.ID, Label: t.Label, Prefix: t.Prefix, CreatedAt: tsv(t.CreatedAt),
+		LastUsedAt: ts(t.LastUsedAt), RevokedAt: ts(t.RevokedAt)}
+}
+
+func (a *API) listTokens(w http.ResponseWriter, r *http.Request) {
+	toks, err := a.deps.DB.ListTokens(r.Context())
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	out := make([]tokenOut, 0, len(toks))
+	for _, t := range toks {
+		out = append(out, toTokenOut(t))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tokens": out})
+}
+
+func (a *API) createToken(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Label string `json:"label"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	label := strings.TrimSpace(body.Label)
+	if label == "" || utf8.RuneCountInString(label) > 64 {
+		invalid("invalid_label", "label must be 1-64 characters").write(w)
+		return
+	}
+	ctx := r.Context()
+	if _, err := a.deps.DB.GetTokenByLabel(ctx, label); err == nil {
+		auth.WriteError(w, http.StatusConflict, "conflict", "a token with this label exists")
+		return
+	}
+	plain, err := auth.CreateToken(ctx, a.deps.DB, label)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	t, err := a.deps.DB.GetTokenByLabel(ctx, label)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, struct {
+		tokenOut
+		Token string `json:"token"`
+	}{toTokenOut(t), plain})
+}
+
+func (a *API) revokeToken(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		auth.WriteError(w, http.StatusNotFound, "not_found", "no such token")
+		return
+	}
+	toks, err := a.deps.DB.ListTokens(r.Context())
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	for _, t := range toks {
+		if t.ID == id {
+			if err := a.deps.DB.RevokeToken(r.Context(), t.Label); err != nil {
+				a.internal(w, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+	auth.WriteError(w, http.StatusNotFound, "not_found", "no such token")
+}
