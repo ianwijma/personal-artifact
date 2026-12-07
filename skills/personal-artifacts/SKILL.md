@@ -41,10 +41,14 @@ Show any `warnings` to the user (usually root-absolute URLs that will not work).
 - Outside images, media and fetch/XHR over https are fine.
 - Details: `references/pages.md`.
 
+## Feedback
+
+When the user says they left feedback: run `pa comments <slug> --state open --json`, change the page, republish to the same slug, then `pa comments reply <id> --body-stdin` and `pa comments resolve <id>` per comment. Details: `references/feedback.md`.
+
 ## Other commands
 
 Full table and JSON shapes: `references/cli.md`.
-Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
+Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
 
 ## Exit codes
 

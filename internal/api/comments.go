@@ -111,6 +111,24 @@ func (a *API) loadComment(w http.ResponseWriter, r *http.Request) (db.Comment, b
 	return db.Comment{}, false
 }
 
+// getComment handles GET /comments/{id} (not in the spec table; the CLI needs
+// it to find the page of a comment for `pa comments reply <id>`).
+func (a *API) getComment(w http.ResponseWriter, r *http.Request) {
+	c, ok := a.loadComment(w, r)
+	if !ok {
+		return
+	}
+	p, err := a.deps.DB.GetPageByID(r.Context(), c.PageID)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		comments.Out
+		Slug string `json:"slug"`
+	}{comments.ToOut(c), p.Slug})
+}
+
 // patchComment handles PATCH /comments/{id}: state (root comments) and body.
 func (a *API) patchComment(w http.ResponseWriter, r *http.Request) {
 	c, ok := a.loadComment(w, r)

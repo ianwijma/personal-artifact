@@ -153,10 +153,18 @@ echo "== runtime (M4)"
 check "runtime: script tag injected into HTML" body_has 'data-pa-page="e2e-site"' "$BASE/page/e2e-site/"
 check "runtime: tag injected once" test "$(curl -s "$BASE/page/e2e-site/" | grep -o '/_pa/assets/runtime-' | wc -l)" = "1"
 check "runtime: CSS not modified" bash -c '! curl -s "$1" | grep -q "data-pa-page"' _ "$BASE/page/e2e-site/app.css"
-check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-1.js")" = "200"
-check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-1.js"
+check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-2.js")" = "200"
+check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-2.js"
 J="$(pa share e2e-site --link --expire 7d --json)"
 check "share expire: share_expires_at set" test "$(jq -r '.share_expires_at // empty' <<<"$J")" != ""
+
+echo "== comments (M5)"
+printf 'e2e note' | pa comments add e2e-site --body-stdin --json >/dev/null
+check "comments: add then list shows it" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa comments e2e-site --json | jq -e '.comments[] | select(.body==\"e2e note\" and .author_kind==\"agent\")'"
+check "comments: review view 200 with session" test "$(status -b "$GJAR" "$BASE/review/e2e-site")" = "200"
+pa share e2e-site --public --comments on --json >/dev/null
+PTOKEN="$(curl -s "$BASE/page/e2e-site/" | grep -o 'data-pa-token="[^"]*"' | head -1 | cut -d'"' -f2)"
+check "comments: viewer can post with the page token (setting on)" test "$(status -X POST -H "Authorization: PA-Page $PTOKEN" -H 'Content-Type: application/json' -d '{"name":"Ann","body":"from a viewer"}' "$BASE/_pa/comments/e2e-site")" = "201"
 # Counts are flushed every 60 s: wait for the first flush.
 TOTAL=0
 for _ in $(seq 1 75); do
