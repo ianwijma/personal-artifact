@@ -19,6 +19,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/db"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
+	"github.com/ianwijma/personal-artifact/internal/stats"
 )
 
 // Deps are the API's dependencies.
@@ -64,6 +65,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/pages", a.listPages)
 	mux.HandleFunc("GET /api/v1/pages/{slug}", a.getPage)
 	mux.HandleFunc("PATCH /api/v1/pages/{slug}", a.patchPage)
+	mux.HandleFunc("GET /api/v1/pages/{slug}/stats", a.pageStats)
 	mux.HandleFunc("GET /api/v1/pages/{slug}/versions", a.listVersions)
 	mux.HandleFunc("GET /api/v1/pages/{slug}/versions/{n}/archive", a.archive)
 	mux.HandleFunc("POST /api/v1/pages/{slug}/rollback", a.rollback)
@@ -165,6 +167,11 @@ type pageOut struct {
 	CreatedAt     string   `json:"created_at"`
 	UpdatedAt     string   `json:"updated_at"`
 	VersionsCount *int     `json:"versions_count,omitempty"`
+
+	ShareExpiresAt *string `json:"share_expires_at"`
+	ViewsTotal     int64   `json:"views_total"`
+	Views30d       int64   `json:"views_30d"`
+	LastViewedAt   *string `json:"last_viewed_at"`
 }
 
 type publishOut struct {
@@ -224,7 +231,14 @@ func (a *API) buildPage(ctx context.Context, p db.Page, labels map[int64]string,
 	}
 	if p.ShareMode == db.ShareLink {
 		out.SecretURL = a.secretURL(p)
+		out.ShareExpiresAt = ts(p.ShareExpiresAt)
 	}
+	out.ViewsTotal, out.LastViewedAt = p.ViewsTotal, ts(p.LastViewedAt)
+	v30, err := a.deps.DB.ViewsSince(ctx, p.ID, stats.Day(a.deps.Now().AddDate(0, 0, -29)))
+	if err != nil {
+		return out, err
+	}
+	out.Views30d = v30
 	tags, err := a.deps.DB.ListPageTags(ctx, p.ID)
 	if err != nil {
 		return out, err

@@ -33,7 +33,8 @@ client commands:
   versions <slug>
   rollback <slug> --to N
   pull <slug> [--version N] [--out dir] [--force]
-  share <slug> --private | --link [--rotate] | --password-stdin | --public
+  share <slug> --private | --link [--rotate] [--expire 7d|date|never] | --password-stdin | --public
+  stats <slug> [--days 30]
   expire <slug> <7d|date|never>
   tag <slug> [--add x]... [--rm y]...
   open <slug>
@@ -123,6 +124,7 @@ func init() {
 		"rollback": (*app).rollback, "pull": (*app).pull, "share": (*app).share,
 		"expire": (*app).expire, "tag": (*app).tag, "open": (*app).open,
 		"rm": (*app).rm, "restore": (*app).restore, "purge": (*app).purge,
+		"stats": (*app).stats,
 	}
 }
 

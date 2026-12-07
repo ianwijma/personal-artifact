@@ -15,11 +15,12 @@ type PageQuery struct {
 	Query   string // substring of slug, title or a tag
 	Account string // label of the creating token; "owner" = created by the owner
 	Trashed bool
-	Limit   int // 0 = no limit
+	Sort    string // "" or "updated" = newest update first; "views" = most views; "viewed" = last viewed
+	Limit   int    // 0 = no limit
 	Offset  int
 }
 
-// ListPagesQuery lists pages, most recently updated first.
+// ListPagesQuery lists pages, most recently updated first unless Sort says otherwise.
 func (d *DB) ListPagesQuery(ctx context.Context, f PageQuery) ([]Page, error) {
 	where := []string{"trashed_at IS NULL"}
 	if f.Trashed {
@@ -41,7 +42,14 @@ func (d *DB) ListPagesQuery(ctx context.Context, f PageQuery) ([]Page, error) {
 		where = append(where, "created_by_token IN (SELECT id FROM tokens WHERE label = ?)")
 		args = append(args, f.Account)
 	}
-	q := `SELECT ` + pageCols + ` FROM pages WHERE ` + strings.Join(where, " AND ") + ` ORDER BY updated_at DESC, id DESC`
+	order := "updated_at DESC, id DESC"
+	switch f.Sort {
+	case "views":
+		order = "views_total DESC, updated_at DESC, id DESC"
+	case "viewed":
+		order = "last_viewed_at IS NULL, last_viewed_at DESC, id DESC"
+	}
+	q := `SELECT ` + pageCols + ` FROM pages WHERE ` + strings.Join(where, " AND ") + ` ORDER BY ` + order
 	if f.Limit > 0 {
 		q += " LIMIT ? OFFSET ?"
 		args = append(args, f.Limit, f.Offset)

@@ -83,6 +83,7 @@ func (s *Sweeper) RunOnce(ctx context.Context) error {
 		{"purge", s.purge},
 		{"blob_gc", s.blobGC},
 		{"sessions", s.sessions},
+		{"views", s.views},
 		{"backup", s.backup},
 	}
 	now := s.deps.Now()
@@ -159,6 +160,14 @@ func (s *Sweeper) blobGC(ctx context.Context, now time.Time) error {
 
 func (s *Sweeper) sessions(ctx context.Context, now time.Time) error {
 	_, err := s.deps.DB.DeleteExpiredSessions(ctx, now.Unix())
+	return err
+}
+
+// viewsRetentionDays is how long daily view rows are kept (spec section 17).
+const viewsRetentionDays = 400
+
+func (s *Sweeper) views(ctx context.Context, now time.Time) error {
+	_, err := s.deps.DB.DeleteViewsBefore(ctx, now.UTC().AddDate(0, 0, -viewsRetentionDays).Format("2006-01-02"))
 	return err
 }
 

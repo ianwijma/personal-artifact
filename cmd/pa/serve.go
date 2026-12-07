@@ -20,7 +20,9 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/content"
 	"github.com/ianwijma/personal-artifact/internal/db"
 	"github.com/ianwijma/personal-artifact/internal/gallery"
+	"github.com/ianwijma/personal-artifact/internal/runtime"
 	"github.com/ianwijma/personal-artifact/internal/server"
+	"github.com/ianwijma/personal-artifact/internal/stats"
 	"github.com/ianwijma/personal-artifact/internal/sweeper"
 )
 
@@ -59,8 +61,18 @@ func runServe(args []string) error {
 	now := time.Now
 	authSvc := auth.New(database, cfg)
 	blobMu := &sync.RWMutex{}
-	apiSrv := api.New(api.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, BlobMu: blobMu})
-	cs := content.New(content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc})
+	var broker *runtime.Broker
+	if cfg.LiveUpdate {
+		broker = runtime.NewBroker()
+	}
+	contentDeps := content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, Broker: broker}
+	var counter *stats.Counter
+	if cfg.Stats {
+		counter = stats.New(database, logger, now)
+		contentDeps.Stats = counter
+	}
+	apiSrv := api.New(api.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, BlobMu: blobMu, Broker: broker})
+	cs := content.New(contentDeps)
 	gal := gallery.New(gallery.Deps{Auth: authSvc, API: apiSrv.Handler(), Logger: logger})
 	sw := sweeper.New(sweeper.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, BlobMu: blobMu})
 
@@ -69,6 +81,9 @@ func runServe(args []string) error {
 	}
 
 	go sw.Run(ctx)
+	if counter != nil {
+		go counter.Run(ctx)
+	}
 
 	srv := &http.Server{
 		Addr: cfg.Listen,
@@ -92,8 +107,19 @@ func runServe(args []string) error {
 		errc <- srv.ListenAndServe()
 	}()
 
+	// Flush the last counted views before the database closes.
+	flushStats := func() {
+		if counter == nil {
+			return
+		}
+		if err := counter.Flush(context.Background()); err != nil {
+			logger.Error("stats flush on shutdown", "err", err)
+		}
+	}
+
 	select {
 	case err := <-errc:
+		flushStats()
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -104,5 +130,7 @@ func runServe(args []string) error {
 	logger.Info("shutting down")
 	shutCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutCtx)
+	err = srv.Shutdown(shutCtx)
+	flushStats()
+	return err
 }

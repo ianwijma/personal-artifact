@@ -7,12 +7,17 @@
 <option value="">All accounts</option>
 {{$a := .Account}}{{range .Accounts}}<option value="{{.}}"{{if eq . $a}} selected{{end}}>{{.}}</option>{{end}}
 </select>
+<select name="sort">
+<option value="">Sort: updated</option>
+<option value="views"{{if eq .Sort "views"}} selected{{end}}>Sort: views</option>
+<option value="viewed"{{if eq .Sort "viewed"}} selected{{end}}>Sort: last viewed</option>
+</select>
 <button type="submit">Filter</button>
 <a href="/">Reset</a>
 </form>
 {{if .Pages}}
 <table>
-<thead><tr><th>Title</th><th>Slug</th><th>Tags</th><th>Account</th><th>Share</th><th>Updated</th><th></th></tr></thead>
+<thead><tr><th>Title</th><th>Slug</th><th>Tags</th><th>Account</th><th>Share</th><th>Views</th><th>Last viewed</th><th>Updated</th><th></th></tr></thead>
 <tbody>
 {{range .Pages}}
 <tr>
@@ -21,6 +26,8 @@
 <td>{{range .Tags}}<a class="tag" href="/?tag={{.}}">{{.}}</a> {{end}}</td>
 <td>{{.Account}}</td>
 <td>{{.ShareMode}}</td>
+<td>{{.ViewsTotal}} <small>({{.Views30d}} in 30d)</small></td>
+<td>{{if .LastViewedAt}}{{short (deref .LastViewedAt)}}{{else}}-{{end}}</td>
 <td>{{short .UpdatedAt}}</td>
 <td><a href="/page/{{path .Slug}}/">Open</a></td>
 </tr>

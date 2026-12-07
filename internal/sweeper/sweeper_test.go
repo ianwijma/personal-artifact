@@ -78,6 +78,19 @@ func (e *env) get(id int64) (db.Page, bool) {
 	return p, true
 }
 
+func TestViewsRetention(t *testing.T) {
+	e := newEnv(t, nil)
+	id := e.page("p")
+	old := e.now.AddDate(0, 0, -401).Format("2006-01-02")
+	keep := e.now.AddDate(0, 0, -399).Format("2006-01-02")
+	e.exec(`INSERT INTO page_views_daily (page_id, day, views, uniques) VALUES (?, ?, 5, 2), (?, ?, 3, 1)`, id, old, id, keep)
+	e.run()
+	rows, err := e.d.ViewDays(context.Background(), id, "2000-01-01")
+	if err != nil || len(rows) != 1 || rows[0].Day != keep {
+		t.Errorf("rows after retention = %+v, err %v", rows, err)
+	}
+}
+
 func TestExpire(t *testing.T) {
 	e := newEnv(t, nil)
 	past, future, none := e.page("past"), e.page("future"), e.page("none")

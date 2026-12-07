@@ -153,6 +153,9 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if shareChanged && patch.ShareMode != nil && *patch.ShareMode != db.ShareLink {
+		patch.ClearShareExpiresAt = true // switching away from link mode clears the link expiry
+	}
 	if never {
 		patch.ClearExpiresAt = true
 		t := true

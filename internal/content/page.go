@@ -309,12 +309,21 @@ func (s *Server) denyRedirect(r *http.Request, p db.Page, now time.Time) string 
 // hasGrant checks the grant cookie: signature, page, share_epoch, expiry, and
 // that its kind is the one the current mode accepts.
 func (s *Server) hasGrant(r *http.Request, p db.Page, want string, now time.Time) bool {
+	if want == auth.GrantLink && linkExpired(p, now) {
+		return false
+	}
 	c, err := r.Cookie(auth.GrantCookieName(p.Slug, s.deps.Auth.Dev))
 	if err != nil {
 		return false
 	}
 	kind, ok := auth.VerifyGrant(s.deps.Config.SecretKey, c.Value, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch, now.Unix())
 	return ok && kind == want
+}
+
+// linkExpired reports whether a link-mode page's share link has expired
+// (spec section 17). The owner is never affected.
+func linkExpired(p db.Page, now time.Time) bool {
+	return p.ShareMode == db.ShareLink && p.ShareExpiresAt != nil && *p.ShareExpiresAt <= now.Unix()
 }
 
 func loginURL(slug string) string {

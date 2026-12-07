@@ -21,6 +21,11 @@ type pageView struct {
 	Account       string   `json:"account"`
 	UpdatedAt     string   `json:"updated_at"`
 	VersionsCount *int     `json:"versions_count"`
+
+	ShareExpiresAt *string `json:"share_expires_at"`
+	ViewsTotal     int64   `json:"views_total"`
+	Views30d       int64   `json:"views_30d"`
+	LastViewedAt   *string `json:"last_viewed_at"`
 }
 
 type versionView struct {
@@ -60,6 +65,9 @@ func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
 			f.Set(k, v)
 		}
 	}
+	if v := q.Get("sort"); v == "views" || v == "viewed" {
+		f.Set("sort", v)
+	}
 	if v := q.Get("cursor"); v != "" {
 		f.Set("cursor", v)
 	}
@@ -82,7 +90,7 @@ func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
 	}
 	g.render(w, http.StatusOK, "list", map[string]any{
 		"Nav": "pages", "Pages": res.Pages, "Accounts": accounts,
-		"Q": f.Get("q"), "Tag": f.Get("tag"), "Account": f.Get("account"),
+		"Q": f.Get("q"), "Tag": f.Get("tag"), "Account": f.Get("account"), "Sort": f.Get("sort"),
 		"Next": nextURL("/", f, res.NextCursor),
 	})
 }
@@ -128,7 +136,7 @@ func nextURL(path string, f url.Values, cursor *string) string {
 		return ""
 	}
 	v := url.Values{}
-	for _, k := range []string{"q", "tag", "account"} {
+	for _, k := range []string{"q", "tag", "account", "sort"} {
 		if s := f.Get(k); s != "" {
 			v.Set(k, s)
 		}
