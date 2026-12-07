@@ -229,7 +229,13 @@ func TestPageHeadersExact(t *testing.T) {
 		}
 	}
 	check("/page/pub/", "public, no-cache", nil)
-	check("/page/pub@1/", "max-age=31536000, immutable", nil)
+	check("/page/pub@1/", "public, no-cache", nil) // M4: HTML is always no-cache
+
+	// Non-HTML files on version paths keep the immutable rule.
+	e.seed("assets", db.SharePublic, map[string]string{"index.html": "<h1>hi</h1>", "app.js": "var a=1;"})
+	if cc := e.get("/page/assets@1/app.js").Header().Get("Cache-Control"); cc != "max-age=31536000, immutable" {
+		t.Errorf("public version asset: %q", cc)
+	}
 
 	// Non-public, owner: private caches, Vary: Cookie.
 	e.setMode(p.ID, db.SharePrivate, "")
@@ -238,8 +244,8 @@ func TestPageHeadersExact(t *testing.T) {
 		t.Errorf("private: %v", rec.Header())
 	}
 	rec = e.get("/page/pub@1/", e.owner)
-	if rec.Header().Get("Cache-Control") != "private, max-age=31536000, immutable" {
-		t.Errorf("private version: %v", rec.Header())
+	if rec.Header().Get("Cache-Control") != "private, no-cache" {
+		t.Errorf("private version html: %v", rec.Header())
 	}
 
 	// If-None-Match -> 304.

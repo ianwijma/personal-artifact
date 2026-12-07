@@ -12,6 +12,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/db"
 	"github.com/ianwijma/personal-artifact/internal/markdown"
+	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
 // Deps are the content server's dependencies. Later tasks add fields.
@@ -22,12 +23,22 @@ type Deps struct {
 	Logger *slog.Logger
 	Now    func() time.Time
 	Auth   *auth.Auth
+
+	// Stats counts page views (nil = off). *stats.Counter implements it.
+	Stats ViewCounter
+}
+
+// ViewCounter counts one view of a page (M4).
+type ViewCounter interface {
+	Hit(pageID int64, ip, userAgent string, at time.Time)
 }
 
 // Server serves /page/ and /_pa/.
 type Server struct {
 	deps Deps
 	mux  *http.ServeMux
+
+	signer runtime.Signer
 
 	sandboxCSP string // empty = header not sent
 	sourcesCSP string // empty = header not sent
@@ -50,11 +61,13 @@ func New(d Deps) *Server {
 		deps:         d,
 		loginLimiter: auth.NewLimiter(10, 15*time.Minute),
 		viewed:       map[int64]time.Time{},
+		signer:       runtime.Signer{Key: d.Config.SecretKey, TTL: d.Config.PageTokenTTL},
 	}
 	s.sandboxCSP, s.sourcesCSP = PageCSP(d.Config)
 
 	s.mux = http.NewServeMux()
 	s.mux.Handle(markdown.AssetPrefix, markdown.Handler())
+	s.mux.Handle(runtime.AssetPath, runtime.AssetHandler())
 	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
 	s.mux.HandleFunc("/_pa/login/{id}", s.passwordLogin)
 	s.mux.HandleFunc("/page/", s.servePage)

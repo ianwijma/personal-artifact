@@ -1,0 +1,231 @@
+// Package runtime is the page runtime (spec sections 15-16): script-tag
+// injection into served HTML, HMAC page tokens, CORS for the /_pa/ runtime
+// endpoints, the embedded runtime JS and the live-update broker.
+package runtime
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"html"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ianwijma/personal-artifact/internal/db"
+)
+
+// Version names the embedded runtime file; bump it when runtime.js changes.
+const Version = "1"
+
+// AssetPath is where the runtime JS is served.
+const AssetPath = "/_pa/assets/runtime-" + Version + ".js"
+
+// MaxInjectBytes: HTML above this size is served without injection.
+const MaxInjectBytes = 10 << 20
+
+//go:embed runtime.js
+var runtimeJS []byte
+
+// JS returns the embedded runtime script.
+func JS() []byte { return runtimeJS }
+
+// AssetHandler serves the runtime JS (long-cached; the file name is versioned).
+func AssetHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", "text/javascript; charset=utf-8")
+		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		h.Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(runtimeJS)
+	})
+}
+
+// --- injection ---
+
+var headRe = regexp.MustCompile(`(?i)<head(?:\s[^>]*)?>`)
+
+// TagParams are the values of the injected script tag.
+type TagParams struct {
+	Slug    string
+	Version int64
+	Current bool
+	Token   string
+	Origin  string
+}
+
+// Tag builds the one script tag (spec section 15).
+func Tag(p TagParams) string {
+	return `<script src="` + AssetPath + `" data-pa-page="` + html.EscapeString(p.Slug) +
+		`" data-pa-version="` + strconv.FormatInt(p.Version, 10) +
+		`" data-pa-current="` + strconv.FormatBool(p.Current) +
+		`" data-pa-token="` + html.EscapeString(p.Token) +
+		`" data-pa-origin="` + html.EscapeString(p.Origin) + `"></script>`
+}
+
+// Inject puts tag right after the opening <head> tag, else prepends it.
+// Bodies above MaxInjectBytes are returned unchanged.
+func Inject(body []byte, tag string) []byte {
+	if len(body) > MaxInjectBytes {
+		return body
+	}
+	at := 0
+	if loc := headRe.FindIndex(body); loc != nil {
+		at = loc[1]
+	}
+	out := make([]byte, 0, len(body)+len(tag))
+	out = append(out, body[:at]...)
+	out = append(out, tag...)
+	return append(out, body[at:]...)
+}
+
+// IsHTML reports whether a stored content type is text/html.
+func IsHTML(contentType string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(contentType)), "text/html")
+}
+
+// --- page token ---
+
+// Viewer kinds carried by a page token. Owner is set only for visits made with
+// the owner session (M7 relies on this).
+const (
+	KindOwner    = "owner"
+	KindLink     = "link"
+	KindPassword = "password"
+	KindPublic   = "public"
+)
+
+// Claims are the signed fields of a page token.
+type Claims struct {
+	PageID  int64  `json:"p"`
+	Version int64  `json:"v"`
+	Epoch   int64  `json:"e"`
+	Kind    string `json:"k"`
+	Exp     int64  `json:"x"`
+}
+
+// Signer mints and verifies page tokens.
+type Signer struct {
+	Key []byte
+	TTL time.Duration
+}
+
+var b64 = base64.RawURLEncoding
+
+func (s Signer) mac(payload string) []byte {
+	m := hmac.New(sha256.New, s.Key)
+	m.Write([]byte("pa-page-token|" + payload))
+	return m.Sum(nil)
+}
+
+// Mint signs claims for now+TTL. Call it only after the access check passed.
+func (s Signer) Mint(c Claims, now time.Time) string {
+	c.Exp = now.Add(s.TTL).Unix()
+	raw, _ := json.Marshal(c)
+	p := b64.EncodeToString(raw)
+	return p + "." + b64.EncodeToString(s.mac(p))
+}
+
+// Token errors.
+var (
+	ErrBadToken     = errors.New("runtime: bad token")
+	ErrTokenExpired = errors.New("runtime: token expired")
+)
+
+// Parse checks the signature and expiry.
+func (s Signer) Parse(token string, now time.Time) (Claims, error) {
+	p, sig, ok := strings.Cut(token, ".")
+	if !ok {
+		return Claims{}, ErrBadToken
+	}
+	got, err := b64.DecodeString(sig)
+	if err != nil || !hmac.Equal(got, s.mac(p)) {
+		return Claims{}, ErrBadToken
+	}
+	raw, err := b64.DecodeString(p)
+	if err != nil {
+		return Claims{}, ErrBadToken
+	}
+	var c Claims
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return Claims{}, ErrBadToken
+	}
+	if c.Exp <= now.Unix() {
+		return Claims{}, ErrTokenExpired
+	}
+	return c, nil
+}
+
+// PageGetter is the part of *db.DB that token verification needs.
+type PageGetter interface {
+	GetPageByID(ctx context.Context, id int64) (db.Page, error)
+}
+
+// Verify parses the token and checks it against the page: the epoch must
+// match, the page must not be trashed or expired, and a link token dies with
+// the share link's expiry.
+func (s Signer) Verify(ctx context.Context, pages PageGetter, token string, now time.Time) (Claims, db.Page, error) {
+	c, err := s.Parse(token, now)
+	if err != nil {
+		return Claims{}, db.Page{}, err
+	}
+	p, err := pages.GetPageByID(ctx, c.PageID)
+	if err != nil {
+		return Claims{}, db.Page{}, ErrBadToken
+	}
+	t := now.Unix()
+	switch {
+	case p.ShareEpoch != c.Epoch,
+		p.TrashedAt != nil,
+		p.ExpiresAt != nil && *p.ExpiresAt <= t,
+		c.Kind == KindLink && p.ShareExpiresAt != nil && *p.ShareExpiresAt <= t:
+		return Claims{}, db.Page{}, ErrBadToken
+	}
+	return c, p, nil
+}
+
+// FromRequest reads the token: `Authorization: PA-Page <token>`, or `?t=`
+// when allowQuery (SSE only). Cookies are never looked at.
+func FromRequest(r *http.Request, allowQuery bool) string {
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "PA-Page ") {
+		return strings.TrimSpace(strings.TrimPrefix(h, "PA-Page "))
+	}
+	if allowQuery {
+		return r.URL.Query().Get("t")
+	}
+	return ""
+}
+
+// --- CORS ---
+
+// CORS sets the response headers every runtime endpoint carries.
+func CORS(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Add("Vary", "Origin")
+}
+
+// Preflight answers an OPTIONS request (204, max-age 600) and reports whether
+// it did. Runtime endpoints call it first.
+func Preflight(w http.ResponseWriter, r *http.Request) bool {
+	CORS(w)
+	if r.Method != http.MethodOptions {
+		return false
+	}
+	h := w.Header()
+	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Match")
+	h.Set("Access-Control-Max-Age", "600")
+	w.WriteHeader(http.StatusNoContent)
+	return true
+}
