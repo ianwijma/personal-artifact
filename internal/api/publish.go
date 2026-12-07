@@ -173,6 +173,9 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	// Keep blob GC out until the publish tx has committed.
+	a.deps.BlobMu.RLock()
+	defer a.deps.BlobMu.RUnlock()
 	res, err := ingest.Process(ctx, a.deps.Blob, f, ingest.Options{MaxBytes: maxBytes, MaxFiles: cfg.MaxFiles, Slug: slug})
 	if err != nil {
 		var ie *ingest.Error

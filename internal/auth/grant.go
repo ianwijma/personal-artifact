@@ -24,6 +24,13 @@ func GrantCookieName(pageID string, dev bool) string {
 	return "__Host-pa_g_" + pageID
 }
 
+// PageKey is the per-page-instance identity used as the pageID for link
+// secrets and grants: slug plus db id and created_at, so a page re-created
+// under a reused slug never accepts old secrets or grants.
+func PageKey(slug string, id, createdAt int64) string {
+	return slug + "~" + strconv.FormatInt(id, 10) + "~" + strconv.FormatInt(createdAt, 10)
+}
+
 func mac(key []byte, msg string) []byte {
 	h := hmac.New(sha256.New, key)
 	h.Write([]byte(msg))

@@ -35,7 +35,7 @@ func (s *Server) setGrant(w http.ResponseWriter, p db.Page, kind string) {
 	exp := s.deps.Now().Add(ttl)
 	http.SetCookie(w, &http.Cookie{
 		Name:     auth.GrantCookieName(p.Slug, s.deps.Auth.Dev),
-		Value:    auth.SignGrant(s.deps.Config.SecretKey, p.Slug, kind, p.ShareEpoch, exp.Unix()),
+		Value:    auth.SignGrant(s.deps.Config.SecretKey, auth.PageKey(p.Slug, p.ID, p.CreatedAt), kind, p.ShareEpoch, exp.Unix()),
 		Path:     "/",
 		MaxAge:   int(ttl / time.Second),
 		HttpOnly: true,
@@ -59,7 +59,7 @@ func (s *Server) secretLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok || p.ShareMode != db.ShareLink ||
-		!auth.CheckLinkSecret(s.deps.Config.SecretKey, p.Slug, p.ShareEpoch, r.PathValue("secret")) {
+		!auth.CheckLinkSecret(s.deps.Config.SecretKey, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch, r.PathValue("secret")) {
 		redirect(w, r, loginURL(slug), http.StatusFound)
 		return
 	}

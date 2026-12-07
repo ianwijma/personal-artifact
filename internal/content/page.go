@@ -258,7 +258,7 @@ func (s *Server) hasGrant(r *http.Request, p db.Page, want string, now time.Time
 	if err != nil {
 		return false
 	}
-	kind, ok := auth.VerifyGrant(s.deps.Config.SecretKey, c.Value, p.Slug, p.ShareEpoch, now.Unix())
+	kind, ok := auth.VerifyGrant(s.deps.Config.SecretKey, c.Value, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch, now.Unix())
 	return ok && kind == want
 }
 

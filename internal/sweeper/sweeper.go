@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ianwijma/personal-artifact/internal/blob"
@@ -26,6 +27,8 @@ type Deps struct {
 	Blob   blob.Store
 	Logger *slog.Logger
 	Now    func() time.Time
+	// BlobMu is shared with the API: GC holds Lock, publish holds RLock.
+	BlobMu *sync.RWMutex
 }
 
 // Sweeper runs the clean-up and backup jobs.
@@ -40,6 +43,9 @@ func New(d Deps) *Sweeper {
 	}
 	if d.Logger == nil {
 		d.Logger = slog.Default()
+	}
+	if d.BlobMu == nil {
+		d.BlobMu = &sync.RWMutex{}
 	}
 	return &Sweeper{deps: d}
 }
@@ -121,6 +127,8 @@ func (s *Sweeper) purge(ctx context.Context, now time.Time) error {
 }
 
 func (s *Sweeper) blobGC(ctx context.Context, now time.Time) error {
+	s.deps.BlobMu.Lock()
+	defer s.deps.BlobMu.Unlock()
 	blobs, err := s.deps.DB.ListUnreferencedBlobs(ctx, now.Add(-blobGrace).Unix())
 	if err != nil {
 		return err

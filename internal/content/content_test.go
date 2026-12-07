@@ -137,7 +137,7 @@ func (e *env) do(method, path string, cookies ...*http.Cookie) *httptest.Respons
 func (e *env) grant(p db.Page, kind string, epoch int64) *http.Cookie {
 	return &http.Cookie{
 		Name:  auth.GrantCookieName(p.Slug, false),
-		Value: auth.SignGrant(secretKey, p.Slug, kind, epoch, e.now.Add(time.Hour).Unix()),
+		Value: auth.SignGrant(secretKey, auth.PageKey(p.Slug, p.ID, p.CreatedAt), kind, epoch, e.now.Add(time.Hour).Unix()),
 	}
 }
 
@@ -380,7 +380,7 @@ func TestAccessMatrix(t *testing.T) {
 			map[string]string{"private": login, "link": login, "password": pwLogin, "public": "200"}},
 		{"expired grant", func(p db.Page) *http.Cookie {
 			c := e.grant(p, auth.GrantLink, p.ShareEpoch)
-			c.Value = auth.SignGrant(secretKey, p.Slug, auth.GrantLink, p.ShareEpoch, e.now.Unix()-1)
+			c.Value = auth.SignGrant(secretKey, auth.PageKey(p.Slug, p.ID, p.CreatedAt), auth.GrantLink, p.ShareEpoch, e.now.Unix()-1)
 			return c
 		}, map[string]string{"private": login, "link": login, "password": pwLogin, "public": "200"}},
 		{"garbage grant", func(p db.Page) *http.Cookie {
@@ -450,7 +450,11 @@ func TestNoOracle(t *testing.T) {
 func TestSecretLink(t *testing.T) {
 	e := newEnv(t, nil)
 	p := e.seed("lnk", db.ShareLink, map[string]string{"index.html": "secret page"})
-	secret := auth.LinkSecret(secretKey, "lnk", p.ShareEpoch)
+	secret := auth.LinkSecret(secretKey, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch)
+	// A re-created page (different id) under the same slug rejects the old secret.
+	if auth.LinkSecret(secretKey, auth.PageKey(p.Slug, p.ID+1, p.CreatedAt), p.ShareEpoch) == secret {
+		t.Error("secret not bound to page id")
+	}
 
 	rec := e.get("/_pa/s/lnk/" + secret)
 	if rec.Code != 302 || rec.Header().Get("Location") != "/page/lnk/" {
@@ -481,7 +485,7 @@ func TestSecretLink(t *testing.T) {
 	// Not link mode: same as wrong secret.
 	e.setMode(p.ID, db.SharePublic, "")
 	cur, _ := e.db.GetPageByID(context.Background(), p.ID)
-	if rec := e.get("/_pa/s/lnk/" + auth.LinkSecret(secretKey, "lnk", cur.ShareEpoch)); rec.Header().Get("Location") == "/page/lnk/" {
+	if rec := e.get("/_pa/s/lnk/" + auth.LinkSecret(secretKey, auth.PageKey(cur.Slug, cur.ID, cur.CreatedAt), cur.ShareEpoch)); rec.Header().Get("Location") == "/page/lnk/" {
 		t.Error("secret accepted in public mode")
 	}
 }

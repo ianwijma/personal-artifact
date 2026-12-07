@@ -10,6 +10,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -109,6 +110,13 @@ func (a *Auth) bearerIdentity(r *http.Request) (Identity, bool) {
 // OwnerFromRequest reports whether the request carries a valid owner session
 // cookie. A valid session is touched and its expiry slides forward.
 func (a *Auth) OwnerFromRequest(r *http.Request) bool {
+	return a.ownerSession(nil, r)
+}
+
+// ownerSession is OwnerFromRequest; with a non-nil w it also re-sets the
+// session cookie when the session slid (at most hourly). Never pass w on
+// /page/ responses.
+func (a *Auth) ownerSession(w http.ResponseWriter, r *http.Request) bool {
 	c, err := r.Cookie(a.SessionCookieName())
 	if err != nil || c.Value == "" {
 		return false
@@ -124,6 +132,9 @@ func (a *Auth) OwnerFromRequest(r *http.Request) bool {
 	}
 	if now.Unix()-s.LastSeenAt >= 60 {
 		_ = a.DB.ExtendSession(r.Context(), h, now.Add(a.SessionTTL).Unix())
+		if w != nil && s.ExpiresAt-now.Unix() < int64((a.SessionTTL-time.Hour)/time.Second) {
+			http.SetCookie(w, a.sessionCookie(c.Value, int(a.SessionTTL.Seconds())))
+		}
 	}
 	return true
 }
@@ -140,7 +151,7 @@ func (a *Auth) APIMiddleware(next http.Handler) http.Handler {
 				WriteError(w, http.StatusUnauthorized, "unauthorized", "invalid bearer token")
 				return
 			}
-		} else if a.OwnerFromRequest(r) {
+		} else if a.ownerSession(w, r) {
 			id = Identity{Owner: true}
 			switch r.Method {
 			case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -278,8 +289,17 @@ func (a *Auth) sessionCookie(val string, maxAge int) *http.Cookie {
 
 // safeNext allows only same-site relative paths.
 func safeNext(n string) string {
-	if strings.HasPrefix(n, "/") && !strings.HasPrefix(n, "//") && !strings.Contains(n, "\\") {
-		return n
+	if !strings.HasPrefix(n, "/") || strings.HasPrefix(n, "//") || strings.Contains(n, "\\") {
+		return "/"
 	}
-	return "/"
+	for _, r := range n {
+		if r < 0x20 || r == 0x7f {
+			return "/"
+		}
+	}
+	u, err := url.Parse(n)
+	if err != nil || u.Scheme != "" || u.Host != "" {
+		return "/"
+	}
+	return n
 }

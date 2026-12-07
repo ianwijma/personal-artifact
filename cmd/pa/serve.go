@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -56,9 +57,10 @@ func runServe(args []string) error {
 
 	now := time.Now
 	authSvc := auth.New(database, cfg)
-	apiSrv := api.New(api.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc})
+	blobMu := &sync.RWMutex{}
+	apiSrv := api.New(api.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, BlobMu: blobMu})
 	cs := content.New(content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc})
-	sw := sweeper.New(sweeper.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now})
+	sw := sweeper.New(sweeper.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, BlobMu: blobMu})
 
 	if !cfg.PageSandbox {
 		logger.Warn("PA_PAGE_SANDBOX=false: pages run with full owner rights; only for pages you trust")

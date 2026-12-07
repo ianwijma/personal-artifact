@@ -309,6 +309,10 @@ func TestShareAndTrashFlow(t *testing.T) {
 	if ok, _ := auth.VerifyPassword("secret", p.PasswordHash); !ok || !strings.HasPrefix(p.PasswordHash, "$argon2id$") {
 		t.Fatal("password not hashed with argon2id")
 	}
+	// Same password again: no epoch bump.
+	if code, m = e.json("PUT", "/api/v1/pages/s/share", map[string]any{"mode": "password", "password": "secret"}); code != 200 || epoch() != e0+3 {
+		t.Fatalf("same password bumped epoch: %d %v", code, m)
+	}
 	if code, m = e.json("PUT", "/api/v1/pages/s/share", map[string]any{"mode": "bogus"}); code != 422 || errCode(m) != "invalid_share" {
 		t.Fatalf("%d %v", code, m)
 	}

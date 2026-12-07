@@ -129,6 +129,21 @@ func TestLoginSessionLogout(t *testing.T) {
 	}
 }
 
+func TestSessionCookieRenewed(t *testing.T) {
+	a := testAuth(t)
+	a.SessionTTL = 24 * time.Hour
+	c := login(t, a, "hunter2").Result().Cookies()[0]
+	old := timeNow
+	t.Cleanup(func() { timeNow = old })
+	timeNow = func() time.Time { return old().Add(2 * time.Hour) }
+	r := httptest.NewRequest("GET", "/", nil)
+	r.AddCookie(c)
+	rr := httptest.NewRecorder()
+	if !a.ownerSession(rr, r) || len(rr.Result().Cookies()) != 1 {
+		t.Fatalf("cookie not renewed: %v", rr.Header())
+	}
+}
+
 func TestSessionExpiry(t *testing.T) {
 	a := testAuth(t)
 	c := login(t, a, "hunter2").Result().Cookies()[0]
@@ -163,7 +178,7 @@ func TestLoginRateLimitAndJSON(t *testing.T) {
 }
 
 func TestSafeNext(t *testing.T) {
-	for in, want := range map[string]string{"/a": "/a", "//evil.com": "/", "https://x": "/", "": "/", "/\\x": "/"} {
+	for in, want := range map[string]string{"/a": "/a", "//evil.com": "/", "https://x": "/", "": "/", "/\\x": "/", "/%09/evil.com": "/%09/evil.com", "/\t/evil.com": "/", "/\n/x": "/"} {
 		if got := safeNext(in); got != want {
 			t.Errorf("%q: %q", in, got)
 		}

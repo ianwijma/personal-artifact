@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ianwijma/personal-artifact/internal/auth"
@@ -27,6 +28,9 @@ type Deps struct {
 	Logger *slog.Logger
 	Now    func() time.Time
 	Auth   *auth.Auth
+	// BlobMu is shared with the sweeper: publish holds RLock from before blob
+	// writes until its DB tx commits; blob GC holds Lock.
+	BlobMu *sync.RWMutex
 }
 
 // API serves /api/v1.
@@ -41,6 +45,9 @@ func New(d Deps) *API {
 	}
 	if d.Logger == nil {
 		d.Logger = slog.Default()
+	}
+	if d.BlobMu == nil {
+		d.BlobMu = &sync.RWMutex{}
 	}
 	return &API{deps: d}
 }
@@ -182,7 +189,7 @@ func (a *API) pageURL(slug string) string {
 
 func (a *API) secretURL(p db.Page) string {
 	return strings.TrimRight(a.deps.Config.PublicURL, "/") + "/_pa/s/" + p.Slug + "/" +
-		auth.LinkSecret(a.deps.Config.SecretKey, p.Slug, p.ShareEpoch)
+		auth.LinkSecret(a.deps.Config.SecretKey, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch)
 }
 
 // tokenLabels maps token ids to labels.
@@ -333,6 +340,16 @@ func sharePatch(p db.Page, mode string, password *string, rotate bool) (patch db
 	}
 	have := password != nil && *password != ""
 	switch {
+	case mode == db.SharePassword && have && mode == p.ShareMode && !rotate && p.PasswordHash != "":
+		// Same password again: nothing to change, keep epoch and hash.
+		if ok, err := auth.VerifyPassword(*password, p.PasswordHash); err == nil && ok {
+			return patch, false, nil
+		}
+		h, err := auth.HashPassword(*password)
+		if err != nil {
+			return patch, false, &apiErr{http.StatusInternalServerError, "internal", "hash failed"}
+		}
+		patch.PasswordHash = &h
 	case mode == db.SharePassword && have:
 		h, err := auth.HashPassword(*password)
 		if err != nil {
