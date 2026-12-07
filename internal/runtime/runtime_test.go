@@ -114,7 +114,8 @@ func TestPreflight(t *testing.T) {
 	}
 	h := w.Result().Header
 	if w.Code != 204 || h.Get("Access-Control-Allow-Origin") != "*" || h.Get("Access-Control-Max-Age") != "600" ||
-		h.Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, If-Match" ||
+		h.Get("Access-Control-Allow-Headers") != "Authorization, Content-Type, If-Match, Accept, Accept-Language, If-None-Match, If-Modified-Since" ||
+		!strings.Contains(h.Get("Access-Control-Allow-Methods"), "PATCH") || !strings.Contains(h.Get("Access-Control-Allow-Methods"), "HEAD") ||
 		h.Get("Access-Control-Allow-Credentials") != "" {
 		t.Errorf("preflight: %d %v", w.Code, h)
 	}

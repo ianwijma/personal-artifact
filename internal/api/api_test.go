@@ -40,7 +40,7 @@ func newEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { d.Close() })
 	hash, _ := auth.HashPassword("pw")
-	cfg := config.Config{PublicURL: publicURL, SecretKey: bytes.Repeat([]byte("k"), 32), MaxUploadMB: 1, MaxFiles: 50}
+	cfg := config.Config{PublicURL: publicURL, SecretKey: bytes.Repeat([]byte("k"), 32), MaxUploadMB: 1, MaxFiles: 50, DataMaxValKB: 64, DataMaxKBPage: 1024}
 	a := &auth.Auth{DB: d, PublicURL: publicURL, OwnerPassHash: hash, SessionTTL: time.Hour, Dev: true}
 	broker := runtime.NewBroker()
 	h := New(Deps{Config: cfg, DB: d, Blob: blob.NewMem(), Auth: a, Broker: broker}).Handler()

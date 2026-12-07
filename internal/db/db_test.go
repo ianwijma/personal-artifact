@@ -31,10 +31,10 @@ func TestMigrateIdempotent(t *testing.T) {
 	}
 	defer d.Close()
 	var n int
-	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil || n != 3 {
+	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil || n != 4 {
 		t.Fatalf("schema_migrations rows = %d, err %v", n, err)
 	}
-	for _, table := range []string{"tokens", "sessions", "pages", "versions", "version_files", "blobs", "page_tags", "page_views_daily", "comments"} {
+	for _, table := range []string{"tokens", "sessions", "pages", "versions", "version_files", "blobs", "page_tags", "page_views_daily", "comments", "page_data", "secrets", "secret_pages"} {
 		if err := d.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
 			t.Errorf("table %s: %v", table, err)
 		}

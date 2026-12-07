@@ -75,6 +75,7 @@ func (g *Gallery) Handler() http.Handler {
 	mux.HandleFunc("GET /compare/{slug}", g.guard(g.compare))
 	mux.HandleFunc("GET /trash", g.guard(g.trash))
 	mux.HandleFunc("GET /tokens", g.guard(g.tokens))
+	mux.HandleFunc("GET /secrets", g.guard(g.secrets))
 	return mux
 }
 

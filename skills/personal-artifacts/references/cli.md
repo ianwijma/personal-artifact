@@ -32,6 +32,13 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 | `pa open <slug>` | open in browser (prints URL if no browser) | `{url}` |
 | `pa compare <slug> <a> <b> [--open]` | compare two versions: text changes of b since a (added green, removed red); `--open` opens the view in the browser | `{url, added_words, removed_words, files:[{path, status: added\|removed\|changed\|same, added_words, removed_words}]}` |
 | `pa export <slug> [--version N]` | open the print view in the browser; the user picks "Save as PDF" in the print dialog. No file is written | `{url}` |
+| `pa data <slug> list [--prefix p]` / `get <key>` | read the page data store (see `runtime.md`) | `{items:[{key, value, updated_at}]}` / `{key, value, updated_at}` |
+| `pa data <slug> set <key> --value-stdin` | write a JSON value read from stdin | `{key, value, updated_at}` |
+| `pa data <slug> rm <key>` / `clear` | delete one key / every key | `{key, deleted:true}` / `{slug, cleared:true}` |
+| `pa secret list` | proxy secrets (metadata only, the value is never returned) | `{secrets:[{name, upstream_base, inject_kind, inject_name, inject_template, rate_per_min, pages, created_at, updated_at}]}` |
+| `pa secret set <name> --upstream URL --header "Name: tmpl"\|--query name [--rate N] --value-stdin` | create or update; `{{value}}` in the header template is replaced by the secret. Without `--value-stdin` on an existing secret the value is kept. The value is read from stdin only | secret metadata |
+| `pa secret rm <name>` | delete | `{name, deleted:true}` |
+| `pa secret attach <name> <slug>` / `detach <name> <slug>` | allow / stop a page using the secret through `pa.fetch` | `{name, pages:[...]}` |
 | `pa rm <slug>` | move to trash | `Page` |
 | `pa restore <slug>` | back from trash | `Page` |
 | `pa purge <slug>` | delete for good (only when trashed) | `{slug, purged:true}` |

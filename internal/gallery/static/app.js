@@ -19,6 +19,7 @@
       var v = el.value;
       if (v === '' && el.hasAttribute('data-skip-empty')) return;
       if (v === '' && el.hasAttribute('data-null-empty')) { body[el.name] = null; return; }
+      if (el.hasAttribute('data-int')) { body[el.name] = parseInt(v, 10); return; }
       if (el.hasAttribute('data-list')) {
         body[el.name] = v.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
         return;
@@ -64,7 +65,10 @@
     var f = e.target;
     if (!f.getAttribute || !f.getAttribute('data-api')) return;
     e.preventDefault();
-    call(f, f.getAttribute('data-method') || 'POST', f.getAttribute('data-api'), formBody(f), f);
+    var url = f.getAttribute('data-api');
+    var part = f.getAttribute('data-api-field'); // the named field's value is the last path segment
+    if (part) url += '/' + encodeURIComponent(f.elements[part].value);
+    call(f, f.getAttribute('data-method') || 'POST', url, formBody(f), f);
   });
 
   document.addEventListener('click', function (e) {

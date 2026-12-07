@@ -10,10 +10,13 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/auth"
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/config"
+	"github.com/ianwijma/personal-artifact/internal/datastore"
 	"github.com/ianwijma/personal-artifact/internal/db"
 	"github.com/ianwijma/personal-artifact/internal/diff"
 	"github.com/ianwijma/personal-artifact/internal/markdown"
+	"github.com/ianwijma/personal-artifact/internal/proxy"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
+	"github.com/ianwijma/personal-artifact/internal/secrets"
 )
 
 // Deps are the content server's dependencies. Later tasks add fields.
@@ -89,10 +92,37 @@ func New(d Deps) *Server {
 	s.mux.Handle(diff.CSSPath, runtime.StaticHandler("text/css; charset=utf-8", diff.CSS()))
 	s.mux.HandleFunc("/_pa/live/{id}", s.live)
 	s.mux.HandleFunc("/_pa/comments/{id}", s.viewerComments)
+	ds := &datastore.Server{
+		DB:      d.DB,
+		Limits:  datastore.Limits{MaxValueBytes: d.Config.DataMaxValKB * 1024, MaxPageBytes: d.Config.DataMaxKBPage * 1024},
+		Verify:  s.verifyPage,
+		Limiter: auth.NewLimiter(60, time.Minute),
+		Client:  func(r *http.Request) string { return auth.ClientIP(r, d.Config.TrustedProxies) },
+		Logger:  d.Logger,
+	}
+	s.mux.HandleFunc("/_pa/data/{id}", ds.Handle)
+	s.mux.HandleFunc("/_pa/data/{id}/{key}", ds.Handle)
+	px := proxy.New(proxy.Options{
+		DB: d.DB, Key: secrets.DeriveKey(d.Config.SecretKey), Verify: s.verifyPage,
+		Timeout: d.Config.ProxyTimeout, MaxBytes: int64(d.Config.ProxyMaxMB) << 20,
+		AllowPrivate: d.Config.ProxyAllowPriv, Logger: d.Logger, Now: d.Now,
+	})
+	s.mux.Handle("/_pa/proxy/{id}/{name}", px)
+	s.mux.Handle("/_pa/proxy/{id}/{name}/{rest...}", px)
 	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
 	s.mux.HandleFunc("/_pa/login/{id}", s.passwordLogin)
 	s.mux.HandleFunc("/page/", s.servePage)
 	return s
+}
+
+// verifyPage checks the page token of a runtime request against the page id
+// in the path (M7 endpoints).
+func (s *Server) verifyPage(r *http.Request) (runtime.Claims, db.Page, bool) {
+	c, p, err := s.signer.Verify(r.Context(), s.deps.DB, runtime.FromRequest(r, false), s.deps.Now())
+	if err != nil || p.Slug != r.PathValue("id") {
+		return runtime.Claims{}, db.Page{}, false
+	}
+	return c, p, true
 }
 
 // Handler returns the handler for every /page/ and /_pa/ path (no prefix stripping).

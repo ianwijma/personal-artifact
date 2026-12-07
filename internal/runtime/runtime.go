@@ -22,7 +22,7 @@ import (
 )
 
 // Version names the embedded runtime file; bump it when runtime.js changes.
-const Version = "6"
+const Version = "8"
 
 // AssetPath is where the runtime JS is served.
 const AssetPath = "/_pa/assets/runtime-" + Version + ".js"
@@ -259,8 +259,8 @@ func Preflight(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	h := w.Header()
-	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Match")
+	h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
+	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Match, Accept, Accept-Language, If-None-Match, If-Modified-Since")
 	h.Set("Access-Control-Max-Age", "600")
 	w.WriteHeader(http.StatusNoContent)
 	return true

@@ -32,7 +32,8 @@ Use `-e PA_DEV=1` with an `http://` public URL for local tests only.
 # 1. owner password hash (reads stdin)
 printf '%s' 'my-password' | docker run --rm -i <image> admin hash-password
 
-# 2. secret key (keep it; grants and link secrets depend on it)
+# 2. secret key (keep it; grants, link secrets and the proxy secrets depend on it:
+#    if it changes, the stored proxy secrets are unreadable and must be set again)
 head -c 32 /dev/urandom | base64
 
 # 3. first CLI token (runs against the DB, same env as the server)

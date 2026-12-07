@@ -44,6 +44,9 @@ client commands:
   open <slug>
   compare <slug> <a> <b> [--open]
   export <slug> [--version N]
+  data <slug> list [--prefix p] | get <key> | set <key> --value-stdin | rm <key> | clear
+  secret list | set <name> --upstream URL (--header "Name: tmpl" | --query name)
+                [--rate N] --value-stdin | rm <name> | attach <name> <slug> | detach <name> <slug>
   rm <slug>
   restore <slug>
   purge <slug>
@@ -132,6 +135,7 @@ func init() {
 		"rm": (*app).rm, "restore": (*app).restore, "purge": (*app).purge,
 		"stats": (*app).stats, "comments": (*app).comments,
 		"compare": (*app).compare, "export": (*app).export,
+		"data": (*app).data, "secret": (*app).secret,
 	}
 }
 

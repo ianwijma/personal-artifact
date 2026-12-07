@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -113,7 +114,51 @@ func (g *Gallery) details(w http.ResponseWriter, r *http.Request) {
 		g.fail(w, err)
 		return
 	}
-	g.render(w, http.StatusOK, "details", map[string]any{"Nav": "pages", "P": p, "Versions": vs.Versions})
+	var data struct {
+		Items []dataView `json:"items"`
+	}
+	if err := g.api(r, base+"/data", &data); err != nil {
+		g.fail(w, err)
+		return
+	}
+	g.render(w, http.StatusOK, "details", map[string]any{"Nav": "pages", "P": p, "Versions": vs.Versions, "Data": data.Items})
+}
+
+// secretView is the metadata of a proxy secret (never the value).
+type secretView struct {
+	Name           string   `json:"name"`
+	UpstreamBase   string   `json:"upstream_base"`
+	InjectKind     string   `json:"inject_kind"`
+	InjectName     string   `json:"inject_name"`
+	InjectTemplate string   `json:"inject_template"`
+	RatePerMin     int      `json:"rate_per_min"`
+	Pages          []string `json:"pages"`
+}
+
+// secrets handles GET /secrets.
+func (g *Gallery) secrets(w http.ResponseWriter, r *http.Request) {
+	var list struct {
+		Secrets []secretView `json:"secrets"`
+	}
+	if err := g.api(r, "/api/v1/secrets", &list); err != nil {
+		g.fail(w, err)
+		return
+	}
+	var pages struct {
+		Pages []pageView `json:"pages"`
+	}
+	if err := g.api(r, "/api/v1/pages?limit=200", &pages); err != nil {
+		g.fail(w, err)
+		return
+	}
+	g.render(w, http.StatusOK, "secrets", map[string]any{"Nav": "secrets", "Secrets": list.Secrets, "Pages": pages.Pages})
+}
+
+// dataView is one key of the page data store (M7).
+type dataView struct {
+	Key       string          `json:"key"`
+	Value     json.RawMessage `json:"value"`
+	UpdatedAt string          `json:"updated_at"`
 }
 
 // review handles GET /review/{slug}[?v=n]: the page in an iframe next to the

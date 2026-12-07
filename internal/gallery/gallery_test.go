@@ -46,7 +46,7 @@ func newEnv(t *testing.T) *env {
 	}
 	cfg := config.Config{
 		PublicURL: publicURL, SecretKey: bytes.Repeat([]byte("k"), 32), OwnerPassHash: hash,
-		SessionTTL: time.Hour, MaxUploadMB: 1, MaxFiles: 50, Dev: true,
+		SessionTTL: time.Hour, MaxUploadMB: 1, MaxFiles: 50, Dev: true, DataMaxValKB: 64, DataMaxKBPage: 1024,
 	}
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	a := auth.New(d, cfg)
@@ -280,6 +280,16 @@ func TestDetailsTrashRestore(t *testing.T) {
 		t.Errorf("views column missing: %q", body)
 	}
 
+	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "No data stored") {
+		t.Errorf("data panel missing")
+	}
+	if code := e.act(c, "PUT", "/api/v1/pages/alpha-page/data/k1", `{"x":1}`); code != 200 {
+		t.Fatalf("put data: %d", code)
+	}
+	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "<code>k1</code>") || !strings.Contains(body, "Clear all") {
+		t.Errorf("data panel does not list the key: %q", body)
+	}
+
 	if code := e.act(c, "DELETE", "/api/v1/pages/alpha-page", ""); code != 200 {
 		t.Fatalf("trash: %d", code)
 	}
@@ -294,6 +304,30 @@ func TestDetailsTrashRestore(t *testing.T) {
 	}
 	if _, body = e.get(c, "/"); !strings.Contains(body, "Alpha Report") {
 		t.Errorf("restored page not listed")
+	}
+}
+
+func TestSecretsPage(t *testing.T) {
+	e := newEnv(t)
+	e.publish("alpha-page", "Alpha Report", `"finance"`)
+	c := newClient()
+	e.login(c)
+	if resp, body := e.get(c, "/secrets"); resp.StatusCode != 200 || !strings.Contains(body, "No secrets") {
+		t.Fatalf("secrets: %d %q", resp.StatusCode, body)
+	}
+	const val = "sk-gallery-secret-77"
+	if code := e.act(c, "POST", "/api/v1/secrets", `{"name":"gh","value":"`+val+`","upstream_base":"https://api.example.com","inject_kind":"header","inject_name":"Authorization","inject_template":"Bearer {{value}}"}`); code != 201 {
+		t.Fatalf("create: %d", code)
+	}
+	if code := e.act(c, "PUT", "/api/v1/secrets/gh/pages/alpha-page", ""); code != 200 {
+		t.Fatalf("attach: %d", code)
+	}
+	resp, body := e.get(c, "/secrets")
+	if resp.StatusCode != 200 || !strings.Contains(body, "<code>gh</code>") || !strings.Contains(body, "<code>alpha-page</code>") || !strings.Contains(body, "Detach") {
+		t.Errorf("secrets list: %q", body)
+	}
+	if strings.Contains(body, val) {
+		t.Error("secret value rendered in the gallery")
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/db"
 	"github.com/ianwijma/personal-artifact/internal/diff"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
+	"github.com/ianwijma/personal-artifact/internal/secrets"
 	"github.com/ianwijma/personal-artifact/internal/stats"
 )
 
@@ -42,8 +43,9 @@ type Deps struct {
 
 // API serves /api/v1.
 type API struct {
-	deps Deps
-	diff *diff.Engine
+	deps      Deps
+	diff      *diff.Engine
+	secretKey []byte // AES key of the proxy secrets
 }
 
 // New builds the API.
@@ -60,7 +62,7 @@ func New(d Deps) *API {
 	if d.Diff == nil {
 		d.Diff = &diff.Engine{DB: d.DB, Blob: d.Blob, MaxBytes: d.Config.DiffMaxKB * 1024}
 	}
-	return &API{deps: d, diff: d.Diff}
+	return &API{deps: d, diff: d.Diff, secretKey: secrets.DeriveKey(d.Config.SecretKey)}
 }
 
 // Handler returns the handler for every /api/v1/ path (the full path is
@@ -82,6 +84,17 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/pages/{slug}/restore", a.restore)
 	mux.HandleFunc("GET /api/v1/pages/{slug}/comments", a.listComments)
 	mux.HandleFunc("POST /api/v1/pages/{slug}/comments", a.createComment)
+	mux.HandleFunc("GET /api/v1/pages/{slug}/data", a.listData)
+	mux.HandleFunc("DELETE /api/v1/pages/{slug}/data", a.clearData)
+	mux.HandleFunc("GET /api/v1/pages/{slug}/data/{key}", a.getData)
+	mux.HandleFunc("PUT /api/v1/pages/{slug}/data/{key}", a.putData)
+	mux.HandleFunc("DELETE /api/v1/pages/{slug}/data/{key}", a.deleteData)
+	mux.HandleFunc("GET /api/v1/secrets", a.listSecrets)
+	mux.HandleFunc("POST /api/v1/secrets", a.createSecret)
+	mux.HandleFunc("PUT /api/v1/secrets/{name}", a.putSecret)
+	mux.HandleFunc("DELETE /api/v1/secrets/{name}", a.deleteSecret)
+	mux.HandleFunc("PUT /api/v1/secrets/{name}/pages/{slug}", a.attachSecret)
+	mux.HandleFunc("DELETE /api/v1/secrets/{name}/pages/{slug}", a.attachSecret)
 	mux.HandleFunc("GET /api/v1/comments/{id}", a.getComment)
 	mux.HandleFunc("PATCH /api/v1/comments/{id}", a.patchComment)
 	mux.HandleFunc("DELETE /api/v1/comments/{id}", a.deleteComment)

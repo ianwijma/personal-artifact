@@ -41,6 +41,12 @@ Show any `warnings` to the user (usually root-absolute URLs that will not work).
 - Outside images, media and fetch/XHR over https are fine.
 - Details: `references/pages.md`.
 
+## Page services
+
+- Pages can keep small shared data with `pa.data.get/set/delete/list` (JSON values, one store per page).
+- Pages that need an API key use `window.pa.fetch("<secret-name>", path, init)`; never put keys in page files, argv or chat. The user sets the value: `pa secret set <name> --upstream URL --header "Name: tmpl" --value-stdin`, then `pa secret attach <name> <slug>`. It works only while the owner views the page.
+- Details: `references/runtime.md`.
+
 ## Feedback
 
 When the user says they left feedback: run `pa comments <slug> --state open --json`, change the page, republish to the same slug, then `pa comments reply <id> --body-stdin` and `pa comments resolve <id>` per comment. Details: `references/feedback.md`.

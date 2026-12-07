@@ -19,7 +19,7 @@
     req: function (path, init) {
       init = init || {};
       var headers = {};
-      for (var k in (init.headers || {})) headers[k] = init.headers[k];
+      new Headers(init.headers || {}).forEach(function (v, k) { headers[k] = v; });
       headers.Authorization = 'PA-Page ' + token;
       return window.fetch(origin + path, {
         method: init.method || 'GET', headers: headers, body: init.body,
@@ -35,7 +35,54 @@
     onUpdate: function (cb) {
       if (typeof cb === 'function') rt.updateListeners.push(cb);
     }
-    // data and fetch arrive with M7.
+  };
+
+  // Page data store (M7, D23): one shared key-value store per page, JSON values.
+  // Failures reject with an Error that has .status and .code (e.g. quota_exceeded).
+  function fail(res) {
+    return res.json().catch(function () { return {}; }).then(function (d) {
+      var e = new Error((d.error && d.error.message) || 'HTTP ' + res.status);
+      e.status = res.status;
+      e.code = d.error && d.error.code;
+      throw e;
+    });
+  }
+  var dataPath = '/_pa/data/' + encodeURIComponent(page);
+  function dataKey(key) { return dataPath + '/' + encodeURIComponent(key); }
+  window.pa.data = {
+    // get(key): the value, or undefined when the key does not exist.
+    get: function (key) {
+      return rt.req(dataKey(key)).then(function (res) {
+        if (res.status === 404) return undefined;
+        return res.ok ? res.json().then(function (d) { return d.value; }) : fail(res);
+      });
+    },
+    set: function (key, value) {
+      var body = JSON.stringify(value);
+      if (body === undefined) return Promise.reject(new TypeError('pa.data.set: value is not JSON-serialisable (undefined, function or symbol)'));
+      return rt.req(dataKey(key), { method: 'PUT', body: body, headers: { 'Content-Type': 'application/json' } })
+        .then(function (res) { return res.ok ? undefined : fail(res); });
+    },
+    delete: function (key) {
+      return rt.req(dataKey(key), { method: 'DELETE' }).then(function (res) {
+        return res.ok || res.status === 404 ? undefined : fail(res);
+      });
+    },
+    // list(prefix): [{key, value, updated_at}] sorted by key.
+    list: function (prefix) {
+      return rt.req(dataPath + '?prefix=' + encodeURIComponent(prefix || '')).then(function (res) {
+        return res.ok ? res.json().then(function (d) { return d.items; }) : fail(res);
+      });
+    }
+  };
+
+  // Secret proxy (M7, D24): pa.fetch(name, path, init) calls the upstream of the secret
+  // `name` with the key added by the server. Works only while the owner views the page
+  // (else 403 owner_only). Resolves with the fetch Response; init is like fetch's
+  // (method, body, and the headers Content-Type, Accept, Accept-Language).
+  window.pa.fetch = function (name, path, init) {
+    return rt.req('/_pa/proxy/' + encodeURIComponent(page) + '/' + encodeURIComponent(name) +
+      '/' + String(path || '').replace(/^\/+/, ''), init);
   };
 
   rt.notifyUpdate = function (n) {
