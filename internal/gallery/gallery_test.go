@@ -307,6 +307,30 @@ func TestDetailsTrashRestore(t *testing.T) {
 	}
 }
 
+func TestSecretsPage(t *testing.T) {
+	e := newEnv(t)
+	e.publish("alpha-page", "Alpha Report", `"finance"`)
+	c := newClient()
+	e.login(c)
+	if resp, body := e.get(c, "/secrets"); resp.StatusCode != 200 || !strings.Contains(body, "No secrets") {
+		t.Fatalf("secrets: %d %q", resp.StatusCode, body)
+	}
+	const val = "sk-gallery-secret-77"
+	if code := e.act(c, "POST", "/api/v1/secrets", `{"name":"gh","value":"`+val+`","upstream_base":"https://api.example.com","inject_kind":"header","inject_name":"Authorization","inject_template":"Bearer {{value}}"}`); code != 201 {
+		t.Fatalf("create: %d", code)
+	}
+	if code := e.act(c, "PUT", "/api/v1/secrets/gh/pages/alpha-page", ""); code != 200 {
+		t.Fatalf("attach: %d", code)
+	}
+	resp, body := e.get(c, "/secrets")
+	if resp.StatusCode != 200 || !strings.Contains(body, "<code>gh</code>") || !strings.Contains(body, "<code>alpha-page</code>") || !strings.Contains(body, "Detach") {
+		t.Errorf("secrets list: %q", body)
+	}
+	if strings.Contains(body, val) {
+		t.Error("secret value rendered in the gallery")
+	}
+}
+
 func TestTokensAndLogout(t *testing.T) {
 	e := newEnv(t)
 	c := newClient()
