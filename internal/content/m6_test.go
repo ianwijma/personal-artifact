@@ -51,7 +51,7 @@ func TestCompareView(t *testing.T) {
 	if rec := e.get("/embed/cmp@1~2/"); rec.Code != 302 {
 		t.Fatalf("anonymous: %d", rec.Code)
 	}
-	rec := e.get("/embed/cmp@1~2/", e.owner)
+	rec := e.getFollow("/embed/cmp@1~2/", e.owner)
 	body := rec.Body.String()
 	if rec.Code != 200 || !strings.Contains(body, `<ins class="pa-add">new</ins>`) {
 		t.Fatalf("compare: %d %q", rec.Code, body)

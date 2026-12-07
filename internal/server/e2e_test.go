@@ -47,7 +47,7 @@ func TestEndToEnd(t *testing.T) {
 	cfg := config.Config{
 		PublicURL: e2ePublicURL, SecretKey: bytes.Repeat([]byte("k"), 32), OwnerPassHash: hash,
 		PageSandbox: true, PageSources: "claude", SessionTTL: time.Hour, ViewerTTL: time.Hour,
-		MaxUploadMB: 1, MaxFiles: 50, Dev: true,
+		PageTokenTTL: time.Hour, MaxUploadMB: 1, MaxFiles: 50, Dev: true,
 	}
 	store := blob.NewMem()
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
@@ -141,9 +141,14 @@ func TestEndToEnd(t *testing.T) {
 	if resp.StatusCode != 303 || resp.Header.Get("Location") != pagePath {
 		t.Fatalf("login: %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
+	// Private HTML redirects to its tokenized path, which needs no cookie.
 	r = get(owner, pagePath)
+	if r.StatusCode != 302 || !strings.HasPrefix(r.Header.Get("Location"), "/embed/~") {
+		t.Fatalf("owner page: %d %q", r.StatusCode, r.Header.Get("Location"))
+	}
+	r = get(newClient(t), r.Header.Get("Location"))
 	if r.StatusCode != 200 {
-		t.Fatalf("owner page: %d", r.StatusCode)
+		t.Fatalf("owner page (tokenized): %d", r.StatusCode)
 	}
 	if !strings.HasPrefix(r.Header.Get("Content-Security-Policy"), "sandbox ") {
 		t.Errorf("page CSP: %q", r.Header.Get("Content-Security-Policy"))
@@ -180,8 +185,8 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("secret: %d %q", r.StatusCode, r.Header.Get("Location"))
 	}
 	r = get(visitor, pagePath)
-	if r.StatusCode != 200 {
-		t.Fatalf("grant page: %d", r.StatusCode)
+	if r.StatusCode != 302 || !strings.HasPrefix(r.Header.Get("Location"), "/embed/~") {
+		t.Fatalf("grant page: %d %q", r.StatusCode, r.Header.Get("Location"))
 	}
 
 	// rotate: old grant (and old secret) stop working

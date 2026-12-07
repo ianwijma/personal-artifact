@@ -96,7 +96,8 @@
   // Print view (?_pa=print): no reload bar, no comment UI.
   var printing = /[?&]_pa=print(&|$)/.test(location.search);
   // Compare view (/embed/<id>@a~b/): marks are not in version b, so no comments.
-  var comparing = /^\/embed\/[^\/]*@\d+~\d+(\/|$)/.test(location.pathname);
+  // A tokenized path is /embed/~<token>/<id>...
+  var comparing = /^\/embed\/(~[^\/]+\/)?[^\/]*@\d+~\d+(\/|$)/.test(location.pathname);
 
   rt.features.push(function () {
     if (printing || !rt.current || !window.EventSource) return;
@@ -190,7 +191,7 @@
   }
 
   function pagePath() {
-    var p = location.pathname.replace(/^\/embed\/[^\/]+\//, '');
+    var p = location.pathname.replace(/^\/embed\/(~[^\/]+\/)?[^\/]+\//, '');
     try { p = decodeURIComponent(p); } catch (x) { /* keep raw */ }
     return (p === '' || p.slice(-1) === '/') ? p + 'index.html' : p;
   }
@@ -303,6 +304,8 @@
         var a = e.target && e.target.closest && e.target.closest('a[href]');
         if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey ||
             (a.target && a.target !== '_self') || a.pathname.indexOf('/embed/') !== 0) return;
+        // A tokenized link carries its own authorisation: the frame can follow it itself.
+        if (a.pathname.indexOf('/embed/~') === 0) return;
         // The sandbox gives location.origin the value "null": compare with the configured origin.
         if (a.origin !== rt.origin) return;
         // Same document, only the hash differs: let the browser jump in the page.

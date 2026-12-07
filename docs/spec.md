@@ -240,6 +240,7 @@ Viewers (`/page/`, `/full/`, `/embed/` all use the same rules, D31), D1:
 - Private/unknown/trashed pages answer the same redirect to non-owners (no existence oracle); owner sees 404/410.
 - Password form rate limit: 10 failures per IP per page per 15 min.
 - Version paths (`/embed/<id>@<n>/`, shell `/page/<id>?v=n`) use the page's share settings and the same grant.
+- Tokenized content path (section 8): for non-public pages the sandboxed document gets `/embed/~<token>/<id>.../`, because an opaque origin sends no cookie on subresource requests.
 
 Why the shared domain stays safe with the locked frame on: page code runs in an opaque origin, so its requests to `/api` are cross-site (`Origin: null`). `SameSite=Lax` cookies are not sent on them, CORS blocks reading responses, and the Origin check rejects writes.
 
@@ -252,6 +253,14 @@ Routing under `/embed/` (the shells `/page/` and `/full/` are in section 24):
 - Path resolution: `/` to entry; `dir/` to `dir/index.html`; `x` missing but `x.html` present serves it; else archive `404.html` with 404, else plain 404.
 - Trashed page: 410 page. Expired-but-not-swept page: treated as trashed.
 - No reserved paths inside a page; helpers live under `/_pa/`.
+
+Tokenized path (non-public pages): the locked frame has an opaque origin, so the browser sends no SameSite=Lax cookie (owner session or viewer grant) on the page's own CSS, JS, image and fetch requests. Therefore:
+- `/embed/~<token>/<id>[@n|@a~b]/<path>`; `<token>` is the page token (section 15). `~` cannot start a page ID, so the form is unambiguous. Relative URLs in the page keep the token.
+- Authorised by the token alone, cookies ignored: signature, expiry, page matches `<id>`, share_epoch, not trashed or expired, link expiry for `link` tokens, and the page's current share mode must still allow the token's viewer kind (owner always). It covers every version and compare path of that one page.
+- Invalid token: a document navigation (`Sec-Fetch-Dest` document/iframe/frame, or `Accept: text/html`) gets 302 to the clean URL (cookie check, new token); anything else gets 403.
+- Clean path `/embed/<id>.../<path>` of a non-public page: cookie check as before; HTML answers 302 to the tokenized path (fresh token, query kept, e.g. `?_pa=print`); other files are served directly. Public pages never redirect and never carry a token.
+- The shells set the frame `src` to the tokenized path. "Copy embed link", API `url` fields and CLI output stay clean URLs.
+- Tokenized responses: HTML `Cache-Control: private, no-cache`, other files `private`, never `public`; no `Vary`, no cookie. The server's request log replaces the token with `REDACTED`.
 
 Locked frame (D10): `PA_PAGE_SANDBOX=true` (default) adds to every `/embed/` response:
 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads` (never `allow-same-origin`, never `allow-top-navigation`).
@@ -698,4 +707,4 @@ Addresses (`<seg>` = `<id>`, `<id>@n` or `<id>@a~b`):
 - Bar, everyone (D33): title, version pill, Comments (if allowed), Print (`/embed/<id>/?_pa=print`), Copy embed link, "Full page" (right-most, D32). Owner also: Overview, Share (private/link/password/public, expiry, viewer comments), Versions (open, roll back, compare), Trash, Details.
 - Full page: round menu with the same actions plus "Framed view" (D32).
 - Comments panel (right side; overlay on full page): owner uses `/api/v1/pages/<id>/comments` (list, add, reply, resolve, reopen, delete). Viewer (when `viewer_comments` is on) uses `/_pa/comments/<id>` with a page token minted for the shell after the access check; viewer can add and reply only. Polls every 10 s while open. `?comments=1` opens it at start. The in-frame floating viewer comment UI is off inside a frame.
-- postMessage: shell accepts messages only when `event.source` is the frame window. `pa:navigate` is accepted only for same-origin paths under `/embed/<id>/` (also `@n`, `@a~b`); the frame navigates, the shell stays. Shell posts `pa:anchors` (with `select` = comments allowed) on every frame load.
+- postMessage: shell accepts messages only when `event.source` is the frame window. `pa:navigate` is accepted only for same-origin paths under `/embed/<id>/` (also `@n`, `@a~b`) or `/embed/~<the frame's own token>/<id>/`; for non-public pages the frame `src` is the tokenized path (section 8) and the runtime leaves tokenized links to the frame itself; the frame navigates, the shell stays. Shell posts `pa:anchors` (with `select` = comments allowed) on every frame load.

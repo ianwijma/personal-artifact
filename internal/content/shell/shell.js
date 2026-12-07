@@ -10,7 +10,8 @@
   var owner = body.getAttribute('data-owner') === 'true';
   var commentsOn = body.getAttribute('data-comments') === 'true';
   var token = body.getAttribute('data-token') || '';
-  var embedURL = body.getAttribute('data-embed-url') || '';
+  var frameToken = body.getAttribute('data-frame-token') || '';
+  var embedURL =body.getAttribute('data-embed-url') || '';
   var mode = body.getAttribute('data-mode') === 'full' ? 'full' : 'page';
   var apiPage = '/api/v1/pages/' + encodeURIComponent(slug);
   var viewerBase = '/_pa/comments/' + encodeURIComponent(slug);
@@ -441,9 +442,14 @@
     if (d.type === 'pa:navigate') {
       var u;
       try { u = new URL(String(d.href), location.origin); } catch (err) { return; }
-      var pre = '/embed/' + encodeURIComponent(slug);
+      // Allowed: /embed/<id>... or /embed/~<this frame's token>/<id>...
       var p = u.pathname;
-      var rest = p.indexOf(pre) === 0 ? p.slice(pre.length) : null;
+      var pres = ['/embed/' + encodeURIComponent(slug)];
+      if (frameToken) pres.push('/embed/~' + frameToken + '/' + encodeURIComponent(slug));
+      var rest = null;
+      for (var i = 0; i < pres.length && rest === null; i++) {
+        if (p.indexOf(pres[i]) === 0) rest = p.slice(pres[i].length);
+      }
       if (u.origin !== location.origin || rest === null || !/^(@\d+(~\d+)?)?\//.test(rest)) return;
       frame.src = u.pathname + u.search;
     } else if (d.type === 'pa:select' && commentsOn && validAnchor(d.anchor)) {

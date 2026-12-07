@@ -12,7 +12,7 @@
 </head>
 <body id="shell" class="{{if .Full}}full{{else}}framed{{end}}"
  data-slug="{{.Slug}}" data-version="{{.Version}}" data-owner="{{.Owner}}" data-comments="{{.Comments}}"
- data-token="{{.Token}}" data-open-comments="{{.OpenComments}}" data-embed-url="{{.EmbedURL}}"
+ data-token="{{.Token}}" data-frame-token="{{.FrameToken}}" data-open-comments="{{.OpenComments}}" data-embed-url="{{.EmbedURL}}"
  data-mode="{{if .Full}}full{{else}}page{{end}}">
 {{if .Full}}
 <button type="button" id="menu-btn" class="rb" aria-label="Menu" aria-haspopup="true" aria-expanded="false">{{template "icon" "app"}}</button>

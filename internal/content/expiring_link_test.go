@@ -49,7 +49,7 @@ func TestExpiringShareLink(t *testing.T) {
 	if rec.Code != 302 || grant == nil {
 		t.Fatalf("secret link before expiry: %d", rec.Code)
 	}
-	page := e.get("/embed/lnk/", grant)
+	page := e.getFollow("/embed/lnk/", grant)
 	if page.Code != 200 {
 		t.Fatalf("grant before expiry: %d", page.Code)
 	}
@@ -76,7 +76,7 @@ func TestExpiringShareLink(t *testing.T) {
 		t.Errorf("wrong secret after expiry: %d", rec.Code)
 	}
 	// Owner unaffected.
-	if rec := e.get("/embed/lnk/", e.owner); rec.Code != 200 {
+	if rec := e.getFollow("/embed/lnk/", e.owner); rec.Code != 200 {
 		t.Errorf("owner after expiry: %d", rec.Code)
 	}
 

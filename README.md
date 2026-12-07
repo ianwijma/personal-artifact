@@ -82,6 +82,8 @@ One host (for example `artifacts.example.com`), one A/CNAME record. No wildcard 
 | `PA_PAGE_SOURCES` | `claude` | scripts/styles/fonts limited to known CDNs and Google Fonts; images, media, fetch open (https). `open` removes the limit |
 | `PA_PAGE_SOURCES_EXTRA` | empty | space-separated extra origins for scripts, styles, fonts |
 
+The locked frame sends no cookies on a page's own CSS, JS and image requests, so private, link and password pages are served under `/embed/~<token>/<id>/...` (a short-lived page token in the path; the server redirects there and hides the token in logs). Public pages and the URLs you copy stay clean.
+
 All settings: `docs/spec.md` section 11.
 
 ## Agent skill

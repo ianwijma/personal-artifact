@@ -8,11 +8,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ianwijma/personal-artifact/internal/db"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
 // ShellVersion names the embedded shell.js and shell.css; bump it when either changes.
-const ShellVersion = "3"
+const ShellVersion = "4"
 
 // Shell asset paths (served like the print assets).
 const (
@@ -47,6 +48,7 @@ type shellData struct {
 	Owner        bool
 	Comments     bool
 	Token        string
+	FrameToken   string // token in the frame path (non-public pages)
 	OpenComments bool
 	Sandbox      string
 	JS, CSS      string
@@ -134,8 +136,20 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Config.PageSandbox {
 		d.Sandbox = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
 	}
-	if !owner && p.ViewerComments {
-		d.Token = s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: shown, Epoch: p.ShareEpoch, Kind: viewerKind(p.ShareMode)}, s.deps.Now())
+	kind := viewerKind(p.ShareMode)
+	if owner {
+		kind = runtime.KindOwner
+	}
+	if !owner && p.ViewerComments || p.ShareMode != db.SharePublic {
+		tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: shown, Epoch: p.ShareEpoch, Kind: kind}, s.deps.Now())
+		if !owner && p.ViewerComments {
+			d.Token = tok
+		}
+		if p.ShareMode != db.SharePublic {
+			// The sandboxed frame sends no cookie: its path carries the token.
+			d.FrameToken = tok
+			d.FrameSrc = "/embed/~" + tok + "/" + frameSeg + "/" + esub
+		}
 	}
 
 	var buf bytes.Buffer

@@ -126,6 +126,18 @@ func (w *statusWriter) Flush() {
 	}
 }
 
+// redactPath hides the page token of a tokenized path (/embed/~<token>/...).
+func redactPath(p string) string {
+	const pre = "/embed/~"
+	if !strings.HasPrefix(p, pre) {
+		return p
+	}
+	if i := strings.IndexByte(p[len(pre):], '/'); i >= 0 {
+		return pre + "REDACTED" + p[len(pre)+i:]
+	}
+	return pre + "REDACTED"
+}
+
 func logRequests(l *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -133,7 +145,7 @@ func logRequests(l *slog.Logger, next http.Handler) http.Handler {
 		next.ServeHTTP(sw, r)
 		l.Info("request",
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", redactPath(r.URL.Path),
 			"status", sw.status,
 			"ms", time.Since(start).Milliseconds(),
 		)

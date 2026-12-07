@@ -45,6 +45,7 @@ func newEnv(t *testing.T, mut func(*config.Config)) *env {
 	cfg := config.Config{
 		PublicURL: "https://pa.example", SecretKey: secretKey, OwnerPassHash: hash,
 		PageSandbox: true, PageSources: "claude", SessionTTL: time.Hour, ViewerTTL: 24 * time.Hour,
+		PageTokenTTL: 24 * time.Hour,
 	}
 	if mut != nil {
 		mut(&cfg)
@@ -249,9 +250,14 @@ func TestPageHeadersExact(t *testing.T) {
 	}
 
 	// If-None-Match -> 304.
+	// (non-public HTML first redirects to its tokenized path)
+	rec = e.get("/embed/pub/", e.owner)
+	loc := rec.Header().Get("Location")
+	if rec.Code != 302 || !strings.HasPrefix(loc, "/embed/~") {
+		t.Fatalf("private html redirect: %d", rec.Code)
+	}
 	rec = httptest.NewRecorder()
-	req := httptest.NewRequest("GET", "/embed/pub/", nil)
-	req.AddCookie(e.owner)
+	req := httptest.NewRequest("GET", loc, nil)
 	req.Header.Set("If-None-Match", etag)
 	e.h.ServeHTTP(rec, req)
 	if rec.Code != 304 {
@@ -400,9 +406,9 @@ func TestAccessMatrix(t *testing.T) {
 		for _, r := range rows {
 			var rec *httptest.ResponseRecorder
 			if c := r.cookie(cur); c != nil {
-				rec = e.get("/embed/m/", c)
+				rec = e.getFollow("/embed/m/", c)
 			} else {
-				rec = e.get("/embed/m/")
+				rec = e.getFollow("/embed/m/")
 			}
 			want := r.want[mode]
 			if want == "200" {
@@ -431,7 +437,7 @@ func TestAccessMatrix(t *testing.T) {
 	e.setMode(p.ID, db.ShareLink, "")
 	cur, _ := e.db.GetPageByID(context.Background(), p.ID)
 	g := e.grant(cur, auth.GrantLink, cur.ShareEpoch)
-	if e.get("/embed/m/", g).Code != 200 {
+	if e.getFollow("/embed/m/", g).Code != 200 {
 		t.Fatal("fresh grant rejected")
 	}
 	e.setMode(p.ID, db.ShareLink, "")
@@ -485,7 +491,7 @@ func TestSecretLink(t *testing.T) {
 	if gc == nil || gc.Name != "__Host-pa_g_lnk" || !gc.HttpOnly || !gc.Secure || gc.Path != "/" || gc.SameSite != http.SameSiteLaxMode {
 		t.Fatalf("cookie %+v", gc)
 	}
-	if rec := e.get("/embed/lnk/", gc); rec.Code != 200 || rec.Header().Get("Set-Cookie") != "" {
+	if rec := e.getFollow("/embed/lnk/", gc); rec.Code != 200 || rec.Header().Get("Set-Cookie") != "" {
 		t.Errorf("with grant: %d", rec.Code)
 	}
 
@@ -534,7 +540,7 @@ func TestPasswordLogin(t *testing.T) {
 	if ok.Code != 302 || ok.Header().Get("Location") != "/page/pw" || len(ok.Result().Cookies()) != 1 {
 		t.Fatalf("good: %d %v", ok.Code, ok.Header())
 	}
-	if e.get("/embed/pw/", ok.Result().Cookies()[0]).Code != 200 {
+	if e.getFollow("/embed/pw/", ok.Result().Cookies()[0]).Code != 200 {
 		t.Error("grant from password login rejected")
 	}
 

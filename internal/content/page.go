@@ -65,20 +65,43 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	seg, sub, hasSlash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/embed/"), "/")
+	rest := strings.TrimPrefix(r.URL.Path, "/embed/")
+	tok, tokenized := "", false
+	if strings.HasPrefix(rest, "~") {
+		// Tokenized path /embed/~<token>/<seg>/...: the token alone authorises.
+		t, after, has := strings.Cut(rest[1:], "/")
+		if !has || t == "" {
+			http.NotFound(w, r)
+			return
+		}
+		tok, tokenized, rest = t, true, after
+	}
+	seg, sub, hasSlash := strings.Cut(rest, "/")
 	slug, ver, cmp, ok := parseSeg(seg)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
+	base, redirCode := "/embed/", http.StatusMovedPermanently
+	if tokenized {
+		base, redirCode = "/embed/~"+tok+"/", http.StatusFound
+	}
 	if !hasSlash {
-		redirect(w, r, "/embed/"+seg+"/", http.StatusMovedPermanently)
+		redirect(w, r, base+seg+"/", redirCode)
 		return
 	}
 	sub = "/" + sub
 	ctx := r.Context()
 
-	p, owner, ok := s.checkAccess(w, r, slug)
+	var p db.Page
+	var owner bool
+	kind := ""
+	if tokenized {
+		p, kind, ok = s.checkToken(w, r, tok, slug)
+		owner = kind == runtime.KindOwner
+	} else {
+		p, owner, ok = s.checkAccess(w, r, slug)
+	}
 	if !ok {
 		return
 	}
@@ -121,7 +144,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if to != "" {
-		redirect(w, r, "/embed/"+seg+to, http.StatusMovedPermanently)
+		redirect(w, r, base+seg+to, redirCode)
 		return
 	}
 	status := http.StatusOK
@@ -139,7 +162,21 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		vf, status = nf, http.StatusNotFound
 	}
 
-	public := p.ShareMode == db.SharePublic
+	public := p.ShareMode == db.SharePublic && !tokenized
+	if owner && kind == "" {
+		kind = runtime.KindOwner
+	} else if kind == "" {
+		kind = viewerKind(p.ShareMode)
+	}
+	if !tokenized && p.ShareMode != db.SharePublic && runtime.IsHTML(vf.ContentType) {
+		// A sandboxed document sends no cookie on its subresource requests:
+		// hand the page a tokenized path so they carry the token instead.
+		tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: vnum, Epoch: p.ShareEpoch, Kind: kind}, s.deps.Now())
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("Vary", "Cookie")
+		redirect(w, r, "/embed/~"+tok+"/"+strings.TrimPrefix(r.URL.EscapedPath(), "/embed/"), http.StatusFound)
+		return
+	}
 	h := w.Header()
 	switch {
 	case ver > 0 && public:
@@ -149,17 +186,57 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	case public:
 		h.Set("Cache-Control", "public, no-cache")
 	}
-	if !public {
+	if !public && !tokenized {
 		h.Set("Vary", "Cookie")
 	}
-	kind := viewerKind(p.ShareMode)
-	if owner {
-		kind = runtime.KindOwner
-	}
 	s.serveFile(w, r, p, vf, status, view{
-		version: vnum, current: ver == 0 && cmp == 0, kind: kind,
+		version: vnum, current: ver == 0 && cmp == 0, kind: kind, tokenized: tokenized,
 		from: from, to: v, print: r.URL.Query().Get("_pa") == "print",
 	})
+}
+
+// checkToken authorises a tokenized /embed/ request by its token alone
+// (cookies are ignored): signature, expiry, page, share_epoch, trash and link
+// expiry, and the page's current mode must still allow the token's viewer kind.
+// On failure a document navigation is sent to the clean URL (which runs the
+// cookie check and mints a new token); anything else gets 403.
+func (s *Server) checkToken(w http.ResponseWriter, r *http.Request, tok, slug string) (p db.Page, kind string, ok bool) {
+	c, p, err := s.signer.Verify(r.Context(), s.deps.DB, tok, s.deps.Now())
+	if err == nil && p.Slug == slug && tokenKindAllowed(p.ShareMode, c.Kind) {
+		return p, c.Kind, true
+	}
+	if isDocumentRequest(r) {
+		redirect(w, r, "/embed/"+strings.TrimPrefix(r.URL.EscapedPath(), "/embed/~"+tok+"/"), http.StatusFound)
+		return db.Page{}, "", false
+	}
+	http.Error(w, "forbidden", http.StatusForbidden)
+	return db.Page{}, "", false
+}
+
+func tokenKindAllowed(mode, kind string) bool {
+	switch kind {
+	case runtime.KindOwner:
+		return true
+	case runtime.KindLink:
+		return mode == db.ShareLink
+	case runtime.KindPassword:
+		return mode == db.SharePassword
+	case runtime.KindPublic:
+		return mode == db.SharePublic
+	}
+	return false
+}
+
+// isDocumentRequest reports whether the browser is navigating to a document
+// (top level or a frame) rather than fetching a subresource.
+func isDocumentRequest(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "document", "iframe", "frame":
+		return true
+	case "":
+		return strings.Contains(r.Header.Get("Accept"), "text/html")
+	}
+	return false
 }
 
 // viewerKind is the page token kind of a non-owner viewer.
@@ -213,6 +290,8 @@ type view struct {
 	version int64
 	current bool
 	kind    string // viewer kind for the page token
+
+	tokenized bool // served on /embed/~<token>/...: never `public` caching, no Vary
 
 	from  *db.Version // compare view: version a (version b is `to`)
 	to    db.Version
@@ -271,10 +350,10 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 	isHTML := runtime.IsHTML(ct)
 	if isHTML {
 		// From M4 HTML is always no-cache (it carries a fresh page token).
-		if p.ShareMode == db.SharePublic && v.kind != runtime.KindOwner {
+		if p.ShareMode == db.SharePublic && v.kind != runtime.KindOwner && !v.tokenized {
 			h.Set("Cache-Control", "public, no-cache")
 		} else {
-			if p.ShareMode == db.SharePublic {
+			if p.ShareMode == db.SharePublic && !v.tokenized {
 				h.Add("Vary", "Cookie")
 			}
 			h.Set("Cache-Control", "private, no-cache")
