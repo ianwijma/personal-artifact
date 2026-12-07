@@ -102,6 +102,12 @@
       if (!a) p.hidden = true;
     });
   });
+  // A click inside the frame does not reach this document: it blurs the window instead.
+  window.addEventListener('blur', function () {
+    if (document.activeElement !== frame) return;
+    setMenu(false);
+    closePops();
+  });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     setMenu(false);

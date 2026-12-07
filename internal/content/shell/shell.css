@@ -65,6 +65,8 @@ body.full #stage { position: fixed; inset: 0; }
   border-left: 1px solid #000; display: flex; flex-direction: column; z-index: 10;
 }
 body.full .panel { position: fixed; right: 0; top: 0; bottom: 0; box-shadow: -8px 0 24px rgba(0,0,0,.4); }
+body.full .panel .ph { padding-right: 56px; }
+body.full .pop { top: 46px; }
 .ph { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .ph b { font-size: 15px; }
 .x { display: flex; padding: 4px; border-radius: 6px; }
