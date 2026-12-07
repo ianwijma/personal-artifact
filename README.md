@@ -21,7 +21,7 @@ docker run -d -p 8080:8080 -v pa-data:/data \
   ghcr.io/ianwijma/personal-artifacts:<tag>
 ```
 
-The image appears on ghcr.io after the first tagged release. Until then build it locally with `make image` (tag `personal-artifacts:dev`).
+The image appears on ghcr.io after the first release (see Releases). Until then build it locally with `make image` (tag `personal-artifacts:dev`).
 
 The image runs as UID 65532. A fresh named volume mounted at `/data` gets that ownership automatically. A bind mount must be writable by UID 65532.
 Use `-e PA_DEV=1` with an `http://` public URL for local tests only.
@@ -73,6 +73,27 @@ One host (for example `artifacts.example.com`), one A/CNAME record. No wildcard 
 - SQLite is the only state besides the blobs. The sweeper writes a `VACUUM INTO` copy to the blob store under `backups/` every `PA_BACKUP_INTERVAL` (default 6h, `0` disables) and keeps the newest `PA_BACKUP_KEEP` (default 14).
 - With the default storage, backups are in `/data/artifacts/backups/` (on the same volume, so also copy them off the volume).
 - There is no restore command. To restore: stop the server, copy a backup file over `PA_DB_PATH` (default `/data/meta.sqlite`), start the server.
+
+## Releases
+
+One manually started workflow, `.github/workflows/release.yml` ("Release"). Start it from the Actions tab (Run workflow, on `main`) or:
+
+```sh
+gh workflow run release.yml -f version_bump=patch -f release_type=prerelease -f dry_run=true
+```
+
+| Input | Values (default first) |
+|---|---|
+| `version_bump` | `patch`, `minor`, `major` |
+| `release_type` | `prerelease` (release candidate), `release` (stable) |
+| `dry_run` | `true`, `false` |
+
+- **Version naming:** no version file, the git tags are the version. The base is the latest stable tag (`v0.0.0` when none). `release` bumps it (`v1.2.3` + minor = `v1.3.0`). `prerelease` bumps it and adds `-rc.N`, one more than the highest rc of that version (`v1.3.0-rc.1`, then `v1.3.0-rc.2`). Prereleases are marked as such on GitHub and the image gets no `latest` tag.
+- **Dry run (the default):** works out the version and blockers (plan summary), runs the checks (gofmt, vet, tests, goreleaser config, Helm chart, image build), builds the image (linux/amd64, not pushed) and builds the CLI archives with a goreleaser snapshot. It stops before the tag: nothing is tagged, pushed or released.
+- **Real run (`dry_run=false`):** after the checks, pushes the tag, then goreleaser publishes the archives, checksums and GitHub Release (generated notes; a stable release lists changes since the previous stable tag, not the last rc), and the image goes to `ghcr.io/ianwijma/personal-artifacts:<version>` (linux/amd64, linux/arm64; also `latest` for stable). `pa version` shows the version and commit.
+- **Blockers:** not run from `main`, `main` moved since the run started, tag or GitHub Release already exists, working tree not clean.
+- If a publish job fails, use "Re-run failed jobs": it builds the tag already pushed.
+- Test the version script locally: `node --test scripts/release/next-version.test.mjs`.
 
 ## Page sandbox and sources
 
