@@ -19,7 +19,7 @@
     req: function (path, init) {
       init = init || {};
       var headers = {};
-      for (var k in (init.headers || {})) headers[k] = init.headers[k];
+      new Headers(init.headers || {}).forEach(function (v, k) { headers[k] = v; });
       headers.Authorization = 'PA-Page ' + token;
       return window.fetch(origin + path, {
         method: init.method || 'GET', headers: headers, body: init.body,
@@ -58,7 +58,9 @@
       });
     },
     set: function (key, value) {
-      return rt.req(dataKey(key), { method: 'PUT', body: JSON.stringify(value), headers: { 'Content-Type': 'application/json' } })
+      var body = JSON.stringify(value);
+      if (body === undefined) return Promise.reject(new TypeError('pa.data.set: value is not JSON-serialisable (undefined, function or symbol)'));
+      return rt.req(dataKey(key), { method: 'PUT', body: body, headers: { 'Content-Type': 'application/json' } })
         .then(function (res) { return res.ok ? undefined : fail(res); });
     },
     delete: function (key) {

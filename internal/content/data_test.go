@@ -67,11 +67,22 @@ func TestDataStore(t *testing.T) {
 		t.Errorf("list prefix: %v", m)
 	}
 	// If-Match
-	if rec, _ := e.data("PUT", "pub/todo:1", tok, `2`, "If-Match", `"1"`); rec.Code != 412 {
+	if rec, _ := e.data("PUT", "pub/todo:1", tok, `2`, "If-Match", `"99"`); rec.Code != 412 {
 		t.Errorf("stale if-match: %d", rec.Code)
 	}
-	if rec, _ := e.data("PUT", "pub/todo:1", tok, `2`, "If-Match", etag); rec.Code != 200 {
+	rec, _ = e.data("PUT", "pub/todo:1", tok, `2`, "If-Match", etag)
+	if rec.Code != 200 {
 		t.Errorf("good if-match: %d", rec.Code)
+	}
+	// a second write in the same second gets a new ETag; the old one is stale
+	if rec.Header().Get("ETag") == etag {
+		t.Errorf("same-second write kept ETag %s", etag)
+	}
+	if rec, _ := e.data("PUT", "pub/todo:1", tok, `3`, "If-Match", etag); rec.Code != 412 {
+		t.Errorf("stale if-match after same-second write: %d", rec.Code)
+	}
+	if rec, _ := e.data("DELETE", "pub/todo:1", tok, "", "If-Match", etag); rec.Code != 412 {
+		t.Errorf("stale delete if-match: %d", rec.Code)
 	}
 	// key rules
 	if rec, _ := e.data("PUT", "pub/bad%20key", tok, `1`); rec.Code != 422 {

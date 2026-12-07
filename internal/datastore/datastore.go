@@ -55,8 +55,8 @@ func ToItems(l []db.DataItem) []Item {
 	return out
 }
 
-// ETag is the entity tag of a row: its updated_at.
-func ETag(it db.DataItem) string { return `"` + strconv.FormatInt(it.UpdatedAt, 10) + `"` }
+// ETag is the entity tag of a row: its revision counter (opaque to clients).
+func ETag(it db.DataItem) string { return `"` + strconv.FormatInt(it.Rev, 10) + `"` }
 
 // ParseIfMatch reads an If-Match header (nil = absent or `*`).
 func ParseIfMatch(h string) (*int64, bool) {

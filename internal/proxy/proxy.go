@@ -98,6 +98,8 @@ func New(o Options) *Handler {
 func fail(w http.ResponseWriter, status int, code, msg string) { auth.WriteError(w, status, code, msg) }
 
 var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+var nat64 = &net.IPNet{IP: net.ParseIP("64:ff9b::"), Mask: net.CIDRMask(96, 128)}
+var ipv4Compat = &net.IPNet{IP: net.ParseIP("::"), Mask: net.CIDRMask(96, 128)}
 var zeroNet = &net.IPNet{IP: net.IPv4(0, 0, 0, 0), Mask: net.CIDRMask(8, 32)}
 
 // Blocked reports whether ip is private, loopback, link-local (cloud metadata
@@ -105,6 +107,11 @@ var zeroNet = &net.IPNet{IP: net.IPv4(0, 0, 0, 0), Mask: net.CIDRMask(8, 32)}
 func Blocked(ip net.IP) bool {
 	if v4 := ip.To4(); v4 != nil { // also unwraps ::ffff:a.b.c.d
 		ip = v4
+	} else if len(ip) == net.IPv6len {
+		// NAT64 64:ff9b::/96 and IPv4-compatible ::a.b.c.d embed an IPv4 address.
+		if nat64.Contains(ip) || ipv4Compat.Contains(ip) {
+			return Blocked(net.IP(ip[12:16]))
+		}
 	}
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
 		ip.IsInterfaceLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() ||

@@ -296,13 +296,15 @@ func TestPrivateAddressesBlocked(t *testing.T) {
 		"meta.example":     {net.ParseIP("169.254.169.254")},
 		"mixed.example":    {net.ParseIP("93.184.216.34"), net.ParseIP("192.168.0.9")},
 		"mapped.example":   {net.ParseIP("::ffff:127.0.0.1")},
+		"nat64.example":    {net.ParseIP("64:ff9b::7f00:1")},
+		"compat.example":   {net.ParseIP("::a00:1")},
 		"public.example":   {net.ParseIP("93.184.216.34")},
 	}
 	f.h.resolve = func(_ context.Context, host string) ([]net.IP, error) {
 		lookups++
 		return answers[host], nil
 	}
-	for host, blocked := range map[string]bool{"internal.example": true, "meta.example": true, "mixed.example": true, "mapped.example": true, "public.example": false} {
+	for host, blocked := range map[string]bool{"internal.example": true, "meta.example": true, "mixed.example": true, "mapped.example": true, "nat64.example": true, "compat.example": true, "public.example": false} {
 		lookups = 0
 		ip, got, err := f.h.pin(t.Context(), host)
 		if got != blocked || err != nil || (!blocked && !ip.Equal(net.ParseIP("93.184.216.34"))) || lookups != 1 {

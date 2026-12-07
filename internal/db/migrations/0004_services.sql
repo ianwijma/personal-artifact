@@ -3,6 +3,7 @@ CREATE TABLE page_data (
     key        TEXT    NOT NULL,
     value      TEXT    NOT NULL,
     updated_at INTEGER NOT NULL,
+    rev        INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (page_id, key)
 );
 
