@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# End-to-end test: runs the image with PA_DEV=1 and drives it with bin/pa.
+# Needs docker, curl, jq. Usage: scripts/e2e.sh   (PORT=18080 by default)
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+PORT="${PORT:-18080}"
+IMAGE="personal-artifacts:dev"
+NAME="pa-e2e-$$"
+BASE="http://localhost:$PORT"
+WORK="$(mktemp -d)"
+FAILS=0
+
+cleanup() {
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+ok()   { echo "PASS  $1"; }
+bad()  { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
+check() { # check <name> <command...>: pass when the command succeeds
+  local name="$1"; shift
+  if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi
+}
+
+# pa runs the CLI against the test server with an isolated config dir.
+pa() {
+  XDG_CONFIG_HOME="$WORK/cfg" PA_SERVER="$BASE" PA_TOKEN="$TOKEN" bin/pa "$@"
+}
+status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+body_has() { # body_has <needle> <curl args...>
+  local needle="$1"; shift
+  curl -s "$@" | grep -q -- "$needle"
+}
+
+echo "== build"
+make image >/dev/null 2>&1
+make build >/dev/null 2>&1
+
+echo "== start container on port $PORT"
+SECRET_KEY="$(head -c 32 /dev/urandom | base64)"
+HASH="$(printf 'e2e-owner-pw' | docker run --rm -i "$IMAGE" admin hash-password)"
+docker run -d --name "$NAME" -p "$PORT:8080" \
+  --tmpfs /data:uid=65532,gid=65532,mode=0755 \
+  -e PA_DEV=1 -e PA_PUBLIC_URL="$BASE" \
+  -e PA_SECRET_KEY="$SECRET_KEY" -e PA_OWNER_PASSWORD_HASH="$HASH" \
+  "$IMAGE" >/dev/null
+
+for _ in $(seq 1 60); do
+  [ "$(status "$BASE/healthz" || true)" = "200" ] && break
+  sleep 0.5
+done
+if [ "$(status "$BASE/healthz" || true)" != "200" ]; then
+  echo "FAIL  healthz"; docker logs "$NAME" 2>&1 | tail -20; exit 1
+fi
+ok "healthz"
+
+TOKEN="$(docker exec "$NAME" /pa admin token create --label e2e | tail -n1)"
+[ -n "$TOKEN" ] || { echo "FAIL  token create"; exit 1; }
+ok "token create"
+
+echo "== fixtures"
+mkdir -p "$WORK/src/site"
+printf '<!doctype html><html><head><title>Hello HTML</title></head><body><p>html-marker-1</p></body></html>\n' > "$WORK/src/hello.html"
+printf '# Hello MD\n\nmd-marker-2\n' > "$WORK/src/notes.md"
+printf '<!doctype html><html><head><title>Site</title><link rel="stylesheet" href="app.css"></head><body><p>site-marker-3</p></body></html>\n' > "$WORK/src/site/index.html"
+printf 'body { color: #123456; }\n' > "$WORK/src/site/app.css"
+
+echo "== cli"
+J="$(pa whoami --json)"
+check "whoami" test "$(jq -r .token_label <<<"$J")" = "e2e"
+
+J="$(pa publish "$WORK/src/hello.html" --slug e2e-html --tag e2e --json)"
+check "publish html" test "$(jq -r .url <<<"$J")" = "$BASE/page/e2e-html/"
+check "publish html created" test "$(jq -r .created <<<"$J")" = "true"
+
+J="$(pa publish "$WORK/src/notes.md" --slug e2e-md --json)"
+check "publish markdown" test "$(jq -r .url <<<"$J")" = "$BASE/page/e2e-md/"
+
+J="$(pa publish "$WORK/src/site" --slug e2e-site --json)"
+check "publish folder" test "$(jq -r .url <<<"$J")" = "$BASE/page/e2e-site/"
+
+J="$(pa publish "$WORK/src/hello.html" --slug e2e-html --tag e2e --json)"
+check "re-publish idempotent (created:false)" test "$(jq -r .created <<<"$J")" = "false"
+
+check "list contains e2e-html" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa list --json | jq -e '.pages[] | select(.slug==\"e2e-html\")'"
+
+echo "== viewing"
+CODE="$(status "$BASE/page/e2e-html/")"
+LOC="$(curl -s -o /dev/null -w '%{redirect_url}' "$BASE/page/e2e-html/")"
+if [ "$CODE" = "302" ] && [[ "$LOC" == *"/login"* ]]; then ok "private page redirects to /login"; else bad "private page redirects to /login (got $CODE $LOC)"; fi
+
+J="$(pa share e2e-html --link --json)"
+SECRET_URL="$(jq -r .secret_url <<<"$J")"
+JAR="$WORK/jar"
+CODE="$(status -c "$JAR" -b "$JAR" "$SECRET_URL")"
+check "secret link answers 302" test "$CODE" = "302"
+CODE="$(status -c "$JAR" -b "$JAR" "$BASE/page/e2e-html/")"
+check "link grant: page 200" test "$CODE" = "200"
+check "link grant: page content" body_has "html-marker-1" -b "$JAR" "$BASE/page/e2e-html/"
+
+pa share e2e-md --public --json >/dev/null
+check "public md: 200 unauth" test "$(status "$BASE/page/e2e-md/")" = "200"
+check "public md: rendered HTML" body_has "<h1" "$BASE/page/e2e-md/"
+check "public md: content" body_has "md-marker-2" "$BASE/page/e2e-md/"
+
+pa share e2e-site --public --json >/dev/null
+check "public folder: index 200" test "$(status "$BASE/page/e2e-site/")" = "200"
+check "public folder: asset 200" test "$(status "$BASE/page/e2e-site/app.css")" = "200"
+check "public folder: asset content" body_has "123456" "$BASE/page/e2e-site/app.css"
+
+printf 'e2e-page-pw' | pa share e2e-html --password-stdin --json >/dev/null
+check "password page: unauth not 200" test "$(status "$BASE/page/e2e-html/")" != "200"
+PJAR="$WORK/pjar"
+CODE="$(status -c "$PJAR" -b "$PJAR" --data-urlencode "password=e2e-page-pw" "$BASE/_pa/login/e2e-html")"
+check "password login 302" test "$CODE" = "302"
+check "password grant: page 200" test "$(status -b "$PJAR" "$BASE/page/e2e-html/")" = "200"
+check "password grant: content" body_has "html-marker-1" -b "$PJAR" "$BASE/page/e2e-html/"
+
+echo "== trash"
+pa rm e2e-md --json >/dev/null
+CODE="$(status "$BASE/page/e2e-md/")"
+check "rm: page not served (got $CODE)" test "$CODE" != "200"
+check "list --trash contains e2e-md" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa list --trash --json | jq -e '.pages[] | select(.slug==\"e2e-md\")'"
+pa restore e2e-md --json >/dev/null
+check "restore: served again" test "$(status "$BASE/page/e2e-md/")" = "200"
+
+echo "== pull"
+pa pull e2e-site --out "$WORK/pulled" --json >/dev/null
+check "pull: index.html" test -f "$WORK/pulled/index.html"
+check "pull: app.css" test -f "$WORK/pulled/app.css"
+
+echo
+if [ "$FAILS" -eq 0 ]; then
+  echo "E2E OK"
+else
+  echo "E2E FAILED: $FAILS step(s)"
+  docker logs "$NAME" 2>&1 | tail -20
+  exit 1
+fi

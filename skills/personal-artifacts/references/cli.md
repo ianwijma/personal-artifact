@@ -1,0 +1,56 @@
+# pa CLI reference
+
+Global flags (before or after the command): `--server URL` (env `PA_SERVER`), `--token T` (env `PA_TOKEN`), `--json`, `-q/--quiet`.
+Precedence: flag > env > config file (`$XDG_CONFIG_HOME/pa/config.json`, fallback `~/.config/pa/config.json`, mode 0600).
+`pa list` uses `--q` for search, so use `--quiet` there.
+
+With `--json`: exactly one JSON object on stdout, success or error. Errors: `{"error":{"code","message"}}`.
+Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`, `not_found`, `conflict` (server codes such as `slug_trashed`, `too_large`, `invalid_archive` pass through).
+
+## Commands
+
+| Command | Does | `--json` output |
+|---|---|---|
+| `pa login --server URL` | token from stdin, checks whoami, saves config | `{server, token_label}` |
+| `pa whoami` | check server and token | `{server, token_label}` |
+| `pa publish <file\|dir> [--slug s] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin]` | tar.gz upload; skips `.git/` and `.DS_Store`; a single file is packed under its base name | Publish result (+ `warnings`) |
+| `pa list [--q text] [--tag t] [--account a] [--trash] [--limit n]` | list pages | `{pages:[Page], next_cursor}` |
+| `pa info <slug>` | one page | `Page` |
+| `pa versions <slug>` | version history | `{versions:[{number, created_at, account, size_bytes, current, ...}]}` |
+| `pa rollback <slug> --to N` | new version copied from N | `Version` |
+| `pa pull <slug> [--version N] [--out dir] [--force]` | download source; default out `./<slug>`; refuses a non-empty dir without `--force` | `{slug, version, out, files}` |
+| `pa share <slug> --private\|--link [--rotate]\|--password-stdin\|--public` | change share mode (exactly one) | `{mode, url, secret_url?}` |
+| `pa expire <slug> <7d\|date\|never>` | set or clear expiry | `Page` |
+| `pa tag <slug> [--add x]... [--rm y]...` | edit tags | `Page` |
+| `pa open <slug>` | open in browser (prints URL if no browser) | `{url}` |
+| `pa rm <slug>` | move to trash | `Page` |
+| `pa restore <slug>` | back from trash | `Page` |
+| `pa purge <slug>` | delete for good (only when trashed) | `{slug, purged:true}` |
+| `pa version` | CLI version | `{version, commit}` |
+
+Server-side only: `pa serve`, `pa admin token create --label L`, `pa admin hash-password`.
+
+## Shapes
+
+Publish result / `Page` core fields:
+`slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at, warnings?`.
+`url` is `<server>/page/<slug>/`. `created:false` means nothing changed (exit 0).
+
+Share modes: `private` (owner only), `link` (secret URL), `password`, `public`.
+`--share` on publish takes one of these; `password` needs `--password-stdin`.
+Share and password on publish apply on the first publish; on later publishes only if given.
+
+Expire: `7d`, an RFC3339 date, or `never`.
+
+## Exit codes
+
+| Code | Meaning | From |
+|---|---|---|
+| 0 | ok | also `created:false` |
+| 1 | internal | 500, bugs |
+| 2 | usage | bad flags, local validation |
+| 3 | auth | 401, 403, no token |
+| 4 | not found | 404 |
+| 5 | conflict | 409 (slug in trash) |
+| 6 | invalid input | 400, 413, 422 |
+| 7 | unreachable | network error, 502-504, 429 after 3 tries |
