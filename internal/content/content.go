@@ -47,7 +47,8 @@ type Server struct {
 	sandboxCSP string // empty = header not sent
 	sourcesCSP string // empty = header not sent
 
-	loginLimiter *auth.Limiter // password form: 10 failures per IP per page per 15 min
+	loginLimiter   *auth.Limiter // password form: 10 failures per IP per page per 15 min
+	commentLimiter *auth.Limiter // viewer comments: 10 posts per IP per page per hour
 
 	viewedMu sync.Mutex
 	viewed   map[int64]time.Time // last_viewed_at throttle, per page id
@@ -62,10 +63,11 @@ func New(d Deps) *Server {
 		d.Logger = slog.Default()
 	}
 	s := &Server{
-		deps:         d,
-		loginLimiter: auth.NewLimiter(10, 15*time.Minute),
-		viewed:       map[int64]time.Time{},
-		signer:       runtime.Signer{Key: d.Config.SecretKey, TTL: d.Config.PageTokenTTL},
+		deps:           d,
+		loginLimiter:   auth.NewLimiter(10, 15*time.Minute),
+		commentLimiter: auth.NewLimiter(10, time.Hour),
+		viewed:         map[int64]time.Time{},
+		signer:         runtime.Signer{Key: d.Config.SecretKey, TTL: d.Config.PageTokenTTL},
 	}
 	s.sandboxCSP, s.sourcesCSP = PageCSP(d.Config)
 
@@ -73,6 +75,7 @@ func New(d Deps) *Server {
 	s.mux.Handle(markdown.AssetPrefix, markdown.Handler())
 	s.mux.Handle(runtime.AssetPath, runtime.AssetHandler())
 	s.mux.HandleFunc("/_pa/live/{id}", s.live)
+	s.mux.HandleFunc("/_pa/comments/{id}", s.viewerComments)
 	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
 	s.mux.HandleFunc("/_pa/login/{id}", s.passwordLogin)
 	s.mux.HandleFunc("/page/", s.servePage)

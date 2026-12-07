@@ -20,6 +20,12 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 | `pa rollback <slug> --to N` | new version copied from N | `Version` |
 | `pa pull <slug> [--version N] [--out dir] [--force]` | download source; default out `./<slug>`; refuses a non-empty dir without `--force` | `{slug, version, out, files}` |
 | `pa share <slug> --private\|--link [--rotate] [--expire 7d\|date\|never]\|--password-stdin\|--public` | change share mode (exactly one); `--expire` sets or clears the secret link's expiry (link mode only) | `{mode, url, secret_url?, share_expires_at?}` |
+| `pa share <slug> --comments on\|off` | let share-link viewers (link, password, public) comment; off by default. Alone it keeps the share mode; it can also be added to a mode flag | `{mode, url, secret_url?, viewer_comments}` |
+| `pa comments <slug> [--state open\|resolved\|all] [--since RFC3339]` | list comments, threads flattened (`parent_id` set on replies) | `{comments:[{id, parent_id, version, author_kind, author_label, body, path, quote, state, created_at}]}` |
+| `pa comments add <slug> --body-stdin` | note on the whole page (body max 10 KB, from stdin) | `Comment` |
+| `pa comments reply <id> --body-stdin` | reply to a root comment | `Comment` |
+| `pa comments resolve <id>` / `reopen <id>` | set the state of a root comment | `Comment` |
+| `pa comments rm <id>` | delete a comment and its replies | `{id, deleted:true}` |
 | `pa stats <slug> [--days 30]` | view counts (HTML page loads, owner visits included; uniques are approximate) | `{total, views_7d, views_30d, days:[{day, views, uniques}]}` |
 | `pa expire <slug> <7d\|date\|never>` | set or clear expiry | `Page` |
 | `pa tag <slug> [--add x]... [--rm y]...` | edit tags | `Page` |

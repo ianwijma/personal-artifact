@@ -195,6 +195,39 @@ func TestListFiltersAndHeaders(t *testing.T) {
 	}
 }
 
+func TestReview(t *testing.T) {
+	e := newEnv(t)
+	e.publish("rev", "Review Me", "")
+	if resp, _ := e.get(newClient(), "/review/rev"); resp.StatusCode != 302 {
+		t.Errorf("no session: %d", resp.StatusCode)
+	}
+	c := newClient()
+	e.login(c)
+	resp, body := e.get(c, "/review/rev")
+	if resp.StatusCode != 200 || !strings.Contains(body, `src="/page/rev/?_pa=review"`) || !strings.Contains(body, `/static/review.js`) {
+		t.Fatalf("review: %d %q", resp.StatusCode, body)
+	}
+	if _, body = e.get(c, "/review/rev?v=1"); !strings.Contains(body, `src="/page/rev@1/?_pa=review"`) {
+		t.Errorf("?v=1 did not frame @1: %q", body)
+	}
+	if _, body = e.get(c, "/review/rev?v=9"); !strings.Contains(body, `src="/page/rev/?_pa=review"`) {
+		t.Errorf("unknown version should frame current: %q", body)
+	}
+	if resp, _ = e.get(c, "/review/nope"); resp.StatusCode != 404 {
+		t.Errorf("unknown page: %d", resp.StatusCode)
+	}
+	if resp, _ = e.get(c, "/static/review.js"); resp.StatusCode != 200 {
+		t.Errorf("review.js: %d", resp.StatusCode)
+	}
+	// The owner session can comment (author owner) and the details page links to review.
+	if code := e.act(c, "POST", "/api/v1/pages/rev/comments", `{"body":"hi"}`); code != 201 {
+		t.Errorf("owner comment: %d", code)
+	}
+	if _, body = e.get(c, "/details/rev"); !strings.Contains(body, `/review/rev`) {
+		t.Errorf("details lacks review link")
+	}
+}
+
 func TestDetailsTrashRestore(t *testing.T) {
 	e := newEnv(t)
 	e.publish("alpha-page", "Alpha Report", `"finance"`)

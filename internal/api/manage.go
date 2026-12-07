@@ -139,6 +139,8 @@ func (a *API) share(w http.ResponseWriter, r *http.Request) {
 		Password *string         `json:"password"`
 		Rotate   bool            `json:"rotate"`
 		Expire   json.RawMessage `json:"expire"` // "7d" | RFC3339 | null (link mode only)
+
+		ViewerComments *bool `json:"viewer_comments"` // D19
 	}
 	if !decodeBody(w, r, &body) {
 		return
@@ -173,7 +175,11 @@ func (a *API) share(w http.ResponseWriter, r *http.Request) {
 		body.Mode == db.ShareLink && body.Expire != nil && p.ShareExpiresAt != nil: // explicit null
 		patch.ClearShareExpiresAt, expireChanged = true, true
 	}
-	if changed || expireChanged {
+	vcChanged := body.ViewerComments != nil && *body.ViewerComments != p.ViewerComments
+	if vcChanged {
+		patch.ViewerComments = body.ViewerComments
+	}
+	if changed || expireChanged || vcChanged {
 		patch.UpdatedByToken = tokenID(r)
 		if err := a.deps.DB.UpdatePage(r.Context(), p.ID, patch); err != nil {
 			a.internal(w, err)
@@ -185,7 +191,7 @@ func (a *API) share(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	out := map[string]any{"mode": p.ShareMode, "url": a.pageURL(p.Slug)}
+	out := map[string]any{"mode": p.ShareMode, "url": a.pageURL(p.Slug), "viewer_comments": p.ViewerComments}
 	if p.ShareMode == db.ShareLink {
 		out["secret_url"] = a.secretURL(p)
 		out["share_expires_at"] = ts(p.ShareExpiresAt)

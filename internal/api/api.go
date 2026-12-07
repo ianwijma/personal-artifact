@@ -72,6 +72,11 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/pages/{slug}/share", a.share)
 	mux.HandleFunc("DELETE /api/v1/pages/{slug}", a.deletePage)
 	mux.HandleFunc("POST /api/v1/pages/{slug}/restore", a.restore)
+	mux.HandleFunc("GET /api/v1/pages/{slug}/comments", a.listComments)
+	mux.HandleFunc("POST /api/v1/pages/{slug}/comments", a.createComment)
+	mux.HandleFunc("GET /api/v1/comments/{id}", a.getComment)
+	mux.HandleFunc("PATCH /api/v1/comments/{id}", a.patchComment)
+	mux.HandleFunc("DELETE /api/v1/comments/{id}", a.deleteComment)
 	mux.Handle("GET /api/v1/tokens", auth.RequireOwner(http.HandlerFunc(a.listTokens)))
 	mux.Handle("POST /api/v1/tokens", auth.RequireOwner(http.HandlerFunc(a.createToken)))
 	mux.Handle("DELETE /api/v1/tokens/{id}", auth.RequireOwner(http.HandlerFunc(a.revokeToken)))
@@ -172,6 +177,8 @@ type pageOut struct {
 	ViewsTotal     int64   `json:"views_total"`
 	Views30d       int64   `json:"views_30d"`
 	LastViewedAt   *string `json:"last_viewed_at"`
+
+	ViewerComments bool `json:"viewer_comments"`
 }
 
 type publishOut struct {
@@ -233,7 +240,7 @@ func (a *API) buildPage(ctx context.Context, p db.Page, labels map[int64]string,
 		out.SecretURL = a.secretURL(p)
 		out.ShareExpiresAt = ts(p.ShareExpiresAt)
 	}
-	out.ViewsTotal, out.LastViewedAt = p.ViewsTotal, ts(p.LastViewedAt)
+	out.ViewsTotal, out.LastViewedAt, out.ViewerComments = p.ViewsTotal, ts(p.LastViewedAt), p.ViewerComments
 	v30, err := a.deps.DB.ViewsSince(ctx, p.ID, stats.Day(a.deps.Now().AddDate(0, 0, -29)))
 	if err != nil {
 		return out, err

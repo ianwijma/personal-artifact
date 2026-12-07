@@ -70,6 +70,7 @@ func (g *Gallery) Handler() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(sub)))
 	mux.HandleFunc("GET /{$}", g.guard(g.list))
 	mux.HandleFunc("GET /details/{slug}", g.guard(g.details))
+	mux.HandleFunc("GET /review/{slug}", g.guard(g.review))
 	mux.HandleFunc("GET /trash", g.guard(g.trash))
 	mux.HandleFunc("GET /tokens", g.guard(g.tokens))
 	return mux

@@ -93,6 +93,270 @@
     });
   });
 
+  // --- Comments (M5): text anchors shared by review mode and the viewer UI ---
+  var SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, TEMPLATE: 1 };
+
+  // textModel: the page's visible text as one string plus the text nodes it came from.
+  function textModel() {
+    var nodes = [], full = '';
+    var w = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentNode;
+        if (!p || SKIP[p.nodeName] || (p.closest && p.closest('[data-pa-host]'))) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var n;
+    while ((n = w.nextNode())) { nodes.push({ node: n, start: full.length }); full += n.nodeValue; }
+    return { nodes: nodes, full: full };
+  }
+
+  // posOf: offset in the text model of a range boundary (-1 = not in page text).
+  function posOf(m, c, o) {
+    var i, e;
+    if (c.nodeType === 3) {
+      for (i = 0; i < m.nodes.length; i++) if (m.nodes[i].node === c) return m.nodes[i].start + o;
+      return -1;
+    }
+    var ref = c.childNodes[o];
+    for (i = 0; i < m.nodes.length; i++) {
+      e = m.nodes[i];
+      if (ref ? (ref === e.node || ref.contains(e.node) || (ref.compareDocumentPosition(e.node) & 4))
+              : (!c.contains(e.node) && (c.compareDocumentPosition(e.node) & 4))) return e.start;
+    }
+    return m.full.length;
+  }
+
+  function rangeFor(m, start, end) {
+    var r = document.createRange(), i, e, len, a = false, b = false;
+    for (i = 0; i < m.nodes.length; i++) {
+      e = m.nodes[i]; len = e.node.nodeValue.length;
+      if (!a && start >= e.start && start < e.start + len) { r.setStart(e.node, start - e.start); a = true; }
+      if (!b && end > e.start && end <= e.start + len) { r.setEnd(e.node, end - e.start); b = true; }
+    }
+    return a && b ? r : null;
+  }
+
+  function pagePath() {
+    var p = location.pathname.replace(/^\/page\/[^\/]+\//, '');
+    try { p = decodeURIComponent(p); } catch (x) { /* keep raw */ }
+    return (p === '' || p.slice(-1) === '/') ? p + 'index.html' : p;
+  }
+
+  // anchorFromSelection: the current selection as an anchor, or null.
+  function anchorFromSelection() {
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    var r = sel.getRangeAt(0), m = textModel();
+    var s = posOf(m, r.startContainer, r.startOffset), e = posOf(m, r.endContainer, r.endOffset);
+    if (s < 0 || e <= s) return null;
+    var exact = m.full.slice(s, e);
+    s += exact.length - exact.replace(/^\s+/, '').length;
+    exact = exact.trim();
+    if (!exact || exact.length > 2000) return null;
+    e = s + exact.length;
+    return {
+      path: pagePath(),
+      quote: { exact: exact, prefix: m.full.slice(Math.max(0, s - 32), s), suffix: m.full.slice(e, e + 32) },
+      position: { start: s, end: e }
+    };
+  }
+
+  function tail(a, b) { var n = 0; while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++; return n; }
+  function head(a, b) { var n = 0; while (n < a.length && n < b.length && a[n] === b[n]) n++; return n; }
+
+  // findAnchor: text-quote search; prefix and suffix pick between several hits, the
+  // old position breaks ties. Returns [start, end] or null (orphaned).
+  function findAnchor(m, a) {
+    var q = a.quote, full = m.full, hits = [], i = -1;
+    if (!q || !q.exact) return null;
+    while ((i = full.indexOf(q.exact, i + 1)) !== -1) hits.push(i);
+    if (!hits.length) return null;
+    var best = hits[0], bestScore = -Infinity;
+    hits.forEach(function (p) {
+      var sc = tail(full.slice(Math.max(0, p - (q.prefix || '').length), p), q.prefix || '') +
+        head(full.substr(p + q.exact.length, (q.suffix || '').length), q.suffix || '');
+      if (a.position) sc -= Math.min(0.9, Math.abs(p - a.position.start) / (full.length + 1));
+      if (sc > bestScore) { bestScore = sc; best = p; }
+    });
+    return [best, best + q.exact.length];
+  }
+
+  // highlight: paints ranges with the CSS Custom Highlight API (no DOM changes).
+  function highlight(ranges) {
+    if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined') return;
+    if (!document.getElementById('pa-hl-style')) {
+      var st = document.createElement('style');
+      st.id = 'pa-hl-style';
+      st.textContent = '::highlight(pa-comment){background:rgba(250,204,21,.55);color:inherit}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    var h = new Highlight();
+    ranges.forEach(function (r) { h.add(r); });
+    CSS.highlights.set('pa-comment', h);
+  }
+
+  // selectionButton: a small "Comment" button (shadow DOM) next to the selected
+  // text; pick(anchor) runs when it is clicked.
+  function selectionButton(pick) {
+    var host = document.createElement('div');
+    host.setAttribute('data-pa-host', '');
+    host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;display:none';
+    var root = host.attachShadow({ mode: 'closed' });
+    var style = document.createElement('style');
+    style.textContent = 'button{font:13px system-ui,sans-serif;cursor:pointer;border:0;border-radius:4px;' +
+      'padding:4px 10px;background:#1d4ed8;color:#fff;box-shadow:0 1px 4px #0006}';
+    var b = document.createElement('button');
+    b.textContent = 'Comment';
+    b.addEventListener('mousedown', function (ev) { ev.preventDefault(); }); // keep the selection
+    b.addEventListener('click', function () {
+      var a = anchorFromSelection();
+      host.style.display = 'none';
+      if (a) pick(a);
+    });
+    root.appendChild(style); root.appendChild(b);
+    (document.body || document.documentElement).appendChild(host);
+    var timer = null;
+    document.addEventListener('selectionchange', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        var sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount || !anchorFromSelection()) { host.style.display = 'none'; return; }
+        var rect = sel.getRangeAt(0).getBoundingClientRect();
+        host.style.top = Math.min(window.innerHeight - 32, Math.max(0, rect.bottom + 4)) + 'px';
+        host.style.left = Math.min(window.innerWidth - 90, Math.max(0, rect.left)) + 'px';
+        host.style.display = 'block';
+      }, 150);
+    });
+  }
+
+  // Review mode: only with ?_pa=review and inside a frame (the gallery review view).
+  rt.features.push(function () {
+    if (!/[?&]_pa=review(&|$)/.test(location.search) || window.parent === window) return;
+    selectionButton(function (anchor) {
+      window.parent.postMessage({ type: 'pa:select', anchor: anchor }, rt.origin);
+    });
+    window.addEventListener('message', function (e) {
+      if (e.source !== window.parent || (rt.origin && e.origin !== rt.origin)) return;
+      var d = e.data;
+      if (!d || d.type !== 'pa:anchors' || !Array.isArray(d.anchors)) return;
+      var m = textModel(), result = {}, ranges = [], here = pagePath();
+      d.anchors.forEach(function (it) {
+        if (!it || !it.anchor) return;
+        if (it.anchor.path !== here) { result[it.id] = 'other'; return; }
+        var f = findAnchor(m, it.anchor), r = f && rangeFor(m, f[0], f[1]);
+        result[it.id] = r ? 'ok' : 'orphan';
+        if (r && it.state === 'open') ranges.push(r);
+      });
+      highlight(ranges);
+      window.parent.postMessage({ type: 'pa:matches', matches: result }, rt.origin);
+    });
+  });
+
+  // Viewer comments (D19, D26): when the page setting is on, a floating button opens
+  // a panel (shadow DOM) listing all comments with reply and a form. Off = the
+  // endpoint answers 403 and nothing is added to the page.
+  rt.features.push(function () {
+    if (window.parent !== window || !window.fetch) return;
+    var path = '/_pa/comments/' + encodeURIComponent(rt.page);
+    rt.req(path).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (data) {
+      if (data) viewerUI(data.comments || []);
+    }).catch(function () { /* no comments UI */ });
+
+    function viewerUI(list) {
+      var name = '', anchor = null, replyTo = null;
+      var host = document.createElement('div');
+      host.setAttribute('data-pa-host', '');
+      host.style.cssText = 'all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483645';
+      var root = host.attachShadow({ mode: 'closed' });
+      var style = document.createElement('style');
+      style.textContent =
+        '*{box-sizing:border-box;font:13px/1.4 system-ui,sans-serif}' +
+        '.box{background:#fff;color:#111;border:1px solid #888;border-radius:6px;box-shadow:0 2px 12px #0005;' +
+        'width:320px;max-width:calc(100vw - 32px);max-height:70vh;overflow:auto;padding:8px;margin-bottom:8px}' +
+        '.c{border-top:1px solid #ddd;padding:6px 0}.r{margin-left:14px}.q{font-style:italic;color:#555;margin:2px 0}' +
+        '.b{white-space:pre-wrap}.m{color:#555;font-size:12px}' +
+        'input,textarea{width:100%;margin:2px 0}button{cursor:pointer}' +
+        '.t{background:#1d4ed8;color:#fff;border:0;border-radius:4px;padding:6px 12px;float:right}.box{clear:both}' +
+        '.err{color:#b91c1c}';
+      var box = el('div', 'box'), toggle = el('button', 't');
+      var listEl = el('div'), form = el('form'), who = el('input'), msg = el('textarea'), note = el('div', 'm'),
+        send = el('button'), err = el('div', 'err');
+      box.style.display = 'none';
+      who.placeholder = 'Your name (max 40)'; who.maxLength = 40; who.required = true;
+      msg.placeholder = 'Comment'; msg.rows = 3; msg.maxLength = 10240; msg.required = true;
+      send.type = 'submit'; send.textContent = 'Send';
+      form.appendChild(note); form.appendChild(who); form.appendChild(msg); form.appendChild(send); form.appendChild(err);
+      box.appendChild(listEl); box.appendChild(form);
+      root.appendChild(style); root.appendChild(box); root.appendChild(toggle);
+      (document.body || document.documentElement).appendChild(host);
+
+      function el(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
+      function text(parent, tag, cls, s) { var e = el(tag, cls); e.textContent = s; parent.appendChild(e); return e; }
+
+      function renderNote() {
+        note.textContent = '';
+        if (replyTo) note.textContent = 'Replying to ' + replyTo.author_label + ' (click Comments to cancel)';
+        else if (anchor) note.textContent = 'On: "' + anchor.quote.exact.slice(0, 80) + '"';
+      }
+
+      function render() {
+        toggle.textContent = 'Comments (' + list.length + ')';
+        listEl.textContent = '';
+        list.filter(function (c) { return !c.parent_id; }).forEach(function (c) {
+          var d = text(listEl, 'div', 'c', '');
+          text(d, 'div', 'm', c.author_label + ' ' + c.created_at.slice(0, 16).replace('T', ' ') + (c.state === 'resolved' ? ' (resolved)' : ''));
+          if (c.quote) text(d, 'div', 'q', '"' + c.quote + '"');
+          text(d, 'div', 'b', c.body);
+          list.filter(function (r) { return r.parent_id === c.id; }).forEach(function (r) {
+            var rd = text(d, 'div', 'r', '');
+            text(rd, 'div', 'm', r.author_label + ' ' + r.created_at.slice(0, 16).replace('T', ' '));
+            text(rd, 'div', 'b', r.body);
+          });
+          var rb = text(d, 'button', '', 'Reply');
+          rb.onclick = function () { replyTo = c; anchor = null; renderNote(); msg.focus(); };
+        });
+        renderNote();
+      }
+
+      function open(show) { box.style.display = show ? 'block' : 'none'; }
+      toggle.onclick = function () {
+        var show = box.style.display === 'none';
+        if (!show && replyTo) { replyTo = null; renderNote(); }
+        open(show);
+        if (show) refresh();
+      };
+
+      function refresh() {
+        rt.req(path).then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
+          if (data) { list = data.comments || []; render(); }
+        }).catch(function () { /* keep the old list */ });
+      }
+
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        name = who.value;
+        var body = { name: name, body: msg.value };
+        if (replyTo) body.parent_id = replyTo.id; else if (anchor) body.anchor = anchor;
+        err.textContent = '';
+        rt.req(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (d) {
+              if (!res.ok) throw new Error((d.error && d.error.message) || 'Could not send');
+              msg.value = ''; replyTo = null; anchor = null;
+              refresh();
+            });
+          }).catch(function (x) { err.textContent = x.message; });
+      };
+
+      who.value = name;
+      render();
+      selectionButton(function (a) { anchor = a; replyTo = null; renderNote(); open(true); msg.focus(); });
+    }
+  });
+
   rt.features.forEach(function (f) {
     try { f(rt); } catch (e) { /* ignore */ }
   });

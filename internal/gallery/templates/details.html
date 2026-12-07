@@ -12,7 +12,7 @@
 <button type="button" data-api="{{$api}}?purge=true" data-method="DELETE" data-redirect="/trash" data-confirm="Delete {{$p.Slug}} for good?">Purge</button>
 </section>
 {{else}}
-<p><a href="/page/{{path $p.Slug}}/">Open page</a></p>
+<p><a href="/page/{{path $p.Slug}}/">Open page</a> &middot; <a href="/review/{{path $p.Slug}}">Review and comment</a></p>
 
 <section>
 <h2>Title</h2>
@@ -47,6 +47,7 @@
 </select>
 <input type="password" name="password" data-skip-empty placeholder="password (password mode)" autocomplete="new-password">
 <label><input type="checkbox" name="rotate"> Rotate (invalidate old links and grants)</label>
+<label><input type="checkbox" name="viewer_comments"{{if $p.ViewerComments}} checked{{end}}> Viewers can comment (link, password, public)</label>
 <button type="submit">Save sharing</button>
 </form>
 {{if $p.SecretURL}}<p>Secret link: <code>{{$p.SecretURL}}</code></p>

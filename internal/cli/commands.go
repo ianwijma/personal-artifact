@@ -303,9 +303,10 @@ func (a *app) rollback(args []string) error {
 
 func (a *app) share(args []string) error {
 	var private, link, pw, public, rotate bool
-	var expire string
+	var expire, comments string
 	pos, err := a.parse("share", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&expire, "expire", "", "")
+		fs.StringVar(&comments, "comments", "", "")
 		fs.BoolVar(&private, "private", false, "")
 		fs.BoolVar(&link, "link", false, "")
 		fs.BoolVar(&pw, "password-stdin", false, "")
@@ -324,8 +325,11 @@ func (a *app) share(args []string) error {
 			n++
 		}
 	}
-	if n != 1 {
-		return usageErr("give exactly one of --private, --link, --password-stdin, --public")
+	if comments != "" && comments != "on" && comments != "off" {
+		return usageErr("--comments must be on or off")
+	}
+	if n > 1 || (n == 0 && comments == "") {
+		return usageErr("give exactly one of --private, --link, --password-stdin, --public (or only --comments on|off)")
 	}
 	if rotate && !link {
 		return usageErr("--rotate only applies to --link")
@@ -334,7 +338,16 @@ func (a *app) share(args []string) error {
 		return usageErr("--expire only applies to --link")
 	}
 	body := map[string]any{}
+	if comments != "" {
+		body["viewer_comments"] = comments == "on"
+	}
 	switch {
+	case n == 0: // only --comments: keep the current mode
+		cur, err := a.callJSON("GET", pagePath(pos[0]), nil)
+		if err != nil {
+			return err
+		}
+		body["mode"] = a.str(cur, "share_mode")
 	case private:
 		body["mode"] = "private"
 	case link:

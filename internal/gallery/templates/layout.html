@@ -17,7 +17,7 @@
 </nav>
 <form method="post" action="/logout"><button type="submit">Log out</button></form>
 </header>
-<main>
+<main{{if .Wide}} class="wide"{{end}}>
 <p id="msg" role="alert"></p>
 {{end}}
 
