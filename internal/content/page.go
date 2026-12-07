@@ -289,6 +289,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 			tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: v.version, Epoch: p.ShareEpoch, Kind: v.kind}, s.deps.Now())
 			tags += runtime.Tag(runtime.TagParams{
 				Slug: p.Slug, Version: v.version, Current: v.current, Token: tok, Origin: s.deps.Config.PublicURL,
+				Comments: p.ViewerComments,
 			})
 		}
 		body = runtime.Inject(body, tags)

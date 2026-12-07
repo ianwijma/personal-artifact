@@ -113,6 +113,10 @@ func TestDataStore(t *testing.T) {
 	if rec, _ := e.data("GET", "pub/m1", tok, ""); rec.Code != 404 {
 		t.Errorf("get deleted: %d", rec.Code)
 	}
+	// optional=1 (runtime get): missing key is 204, not 404
+	if rec, _ := e.data("GET", "pub/m1?optional=1", tok, ""); rec.Code != 204 {
+		t.Errorf("optional get missing: %d", rec.Code)
+	}
 	// token of another page is rejected
 	other := e.seed("other", db.SharePublic, map[string]string{"index.html": "x"})
 	if rec, _ := e.data("GET", "pub/todo:1", e.pageToken(other, runtime.KindPublic), ""); rec.Code != 401 {

@@ -171,6 +171,10 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, p db.Page) {
 func (s *Server) get(w http.ResponseWriter, r *http.Request, p db.Page, key string) {
 	it, err := s.DB.GetData(r.Context(), p.ID, key)
 	if errors.Is(err, db.ErrNotFound) {
+		if r.URL.Query().Get("optional") == "1" { // runtime get: no console 404
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		fail(w, http.StatusNotFound, "not_found", "no such key")
 		return
 	}

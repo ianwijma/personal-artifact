@@ -52,8 +52,8 @@
   window.pa.data = {
     // get(key): the value, or undefined when the key does not exist.
     get: function (key) {
-      return rt.req(dataKey(key)).then(function (res) {
-        if (res.status === 404) return undefined;
+      return rt.req(dataKey(key) + '?optional=1').then(function (res) {
+        if (res.status === 204 || res.status === 404) return undefined;
         return res.ok ? res.json().then(function (d) { return d.value; }) : fail(res);
       });
     },
@@ -330,6 +330,7 @@
   // a panel (shadow DOM) listing all comments with reply and a form. Off = the
   // endpoint answers 403 and nothing is added to the page.
   rt.features.push(function () {
+    if (el.getAttribute('data-pa-comments') !== 'true') return;
     if (printing || comparing || window.parent !== window || !window.fetch) return;
     var path = '/_pa/comments/' + encodeURIComponent(rt.page);
     rt.req(path).then(function (res) {

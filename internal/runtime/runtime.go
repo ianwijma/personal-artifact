@@ -22,7 +22,7 @@ import (
 )
 
 // Version names the embedded runtime file; bump it when runtime.js changes.
-const Version = "8"
+const Version = "9"
 
 // AssetPath is where the runtime JS is served.
 const AssetPath = "/_pa/assets/runtime-" + Version + ".js"
@@ -91,6 +91,8 @@ type TagParams struct {
 	Current bool
 	Token   string
 	Origin  string
+	// Comments is true when the page's viewer_comments setting is on.
+	Comments bool
 }
 
 // Tag builds the one script tag (spec section 15).
@@ -99,7 +101,8 @@ func Tag(p TagParams) string {
 		`" data-pa-version="` + strconv.FormatInt(p.Version, 10) +
 		`" data-pa-current="` + strconv.FormatBool(p.Current) +
 		`" data-pa-token="` + html.EscapeString(p.Token) +
-		`" data-pa-origin="` + html.EscapeString(p.Origin) + `"></script>`
+		`" data-pa-origin="` + html.EscapeString(p.Origin) +
+		`" data-pa-comments="` + strconv.FormatBool(p.Comments) + `"></script>`
 }
 
 // Inject puts tag right after the opening <head> tag, else after <html>, else
