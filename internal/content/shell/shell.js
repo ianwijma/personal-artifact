@@ -10,7 +10,6 @@
   var owner = body.getAttribute('data-owner') === 'true';
   var commentsOn = body.getAttribute('data-comments') === 'true';
   var token = body.getAttribute('data-token') || '';
-  var frameToken = body.getAttribute('data-frame-token') || '';
   var embedURL =body.getAttribute('data-embed-url') || '';
   var mode = body.getAttribute('data-mode') === 'full' ? 'full' : 'page';
   var apiPage = '/api/v1/pages/' + encodeURIComponent(slug);
@@ -442,10 +441,12 @@
     if (d.type === 'pa:navigate') {
       var u;
       try { u = new URL(String(d.href), location.origin); } catch (err) { return; }
-      // Allowed: /embed/<id>... or /embed/~<this frame's token>/<id>...
+      // Allowed: /embed/<id>... or /embed/~<any token>/<id>... (the frame may pick up a new token
+      // after a redirect; the server verifies it).
       var p = u.pathname;
       var pres = ['/embed/' + encodeURIComponent(slug)];
-      if (frameToken) pres.push('/embed/~' + frameToken + '/' + encodeURIComponent(slug));
+      var tm = /^\/embed\/~[A-Za-z0-9_.-]+/.exec(p);
+      if (tm) pres.push(tm[0] + '/' + encodeURIComponent(slug));
       var rest = null;
       for (var i = 0; i < pres.length && rest === null; i++) {
         if (p.indexOf(pres[i]) === 0) rest = p.slice(pres[i].length);
