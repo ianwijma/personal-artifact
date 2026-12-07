@@ -85,4 +85,8 @@ func TestRuntimeTokenKind(t *testing.T) {
 	if k := kind(e.owner); k != runtime.KindOwner {
 		t.Errorf("owner visit: %q", k)
 	}
+	rec := e.get("/page/pub/", e.owner)
+	if rec.Header().Get("Cache-Control") != "private, no-cache" || rec.Header().Get("Vary") != "Cookie" {
+		t.Errorf("owner on public page: cc=%q vary=%q", rec.Header().Get("Cache-Control"), rec.Header().Get("Vary"))
+	}
 }

@@ -220,9 +220,12 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 	isHTML := runtime.IsHTML(ct)
 	if isHTML {
 		// From M4 HTML is always no-cache (it carries a fresh page token).
-		if p.ShareMode == db.SharePublic {
+		if p.ShareMode == db.SharePublic && v.kind != runtime.KindOwner {
 			h.Set("Cache-Control", "public, no-cache")
 		} else {
+			if p.ShareMode == db.SharePublic {
+				h.Add("Vary", "Cookie")
+			}
 			h.Set("Cache-Control", "private, no-cache")
 		}
 	}
@@ -232,7 +235,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 			s.fail(w, "read blob", err)
 			return
 		}
-		tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Version: v.version, Epoch: p.ShareEpoch, Kind: v.kind}, s.deps.Now())
+		tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: v.version, Epoch: p.ShareEpoch, Kind: v.kind}, s.deps.Now())
 		body = runtime.Inject(body, runtime.Tag(runtime.TagParams{
 			Slug: p.Slug, Version: v.version, Current: v.current, Token: tok, Origin: s.deps.Config.PublicURL,
 		}))

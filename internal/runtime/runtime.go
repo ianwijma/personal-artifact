@@ -53,7 +53,11 @@ func AssetHandler() http.Handler {
 
 // --- injection ---
 
-var headRe = regexp.MustCompile(`(?i)<head(?:\s[^>]*)?>`)
+var (
+	headRe    = regexp.MustCompile(`(?i)<head(?:\s[^>]*)?>`)
+	htmlRe    = regexp.MustCompile(`(?i)<html(?:\s[^>]*)?>`)
+	doctypeRe = regexp.MustCompile(`(?i)^\s*<!doctype[^>]*>`)
+)
 
 // TagParams are the values of the injected script tag.
 type TagParams struct {
@@ -73,7 +77,8 @@ func Tag(p TagParams) string {
 		`" data-pa-origin="` + html.EscapeString(p.Origin) + `"></script>`
 }
 
-// Inject puts tag right after the opening <head> tag, else prepends it.
+// Inject puts tag right after the opening <head> tag, else after <html>, else
+// after the doctype, else prepends it.
 // Bodies above MaxInjectBytes are returned unchanged.
 func Inject(body []byte, tag string) []byte {
 	if len(body) > MaxInjectBytes {
@@ -81,6 +86,10 @@ func Inject(body []byte, tag string) []byte {
 	}
 	at := 0
 	if loc := headRe.FindIndex(body); loc != nil {
+		at = loc[1]
+	} else if loc := htmlRe.FindIndex(body); loc != nil {
+		at = loc[1]
+	} else if loc := doctypeRe.FindIndex(body); loc != nil {
 		at = loc[1]
 	}
 	out := make([]byte, 0, len(body)+len(tag))
@@ -108,6 +117,7 @@ const (
 // Claims are the signed fields of a page token.
 type Claims struct {
 	PageID  int64  `json:"p"`
+	Created int64  `json:"c"` // page created_at: ids are reused after a purge
 	Version int64  `json:"v"`
 	Epoch   int64  `json:"e"`
 	Kind    string `json:"k"`
@@ -186,6 +196,7 @@ func (s Signer) Verify(ctx context.Context, pages PageGetter, token string, now 
 	t := now.Unix()
 	switch {
 	case p.ShareEpoch != c.Epoch,
+		p.CreatedAt != c.Created,
 		p.TrashedAt != nil,
 		p.ExpiresAt != nil && *p.ExpiresAt <= t,
 		c.Kind == KindLink && p.ShareExpiresAt != nil && *p.ShareExpiresAt <= t:

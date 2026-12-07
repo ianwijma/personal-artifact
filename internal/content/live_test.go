@@ -92,6 +92,30 @@ func TestLiveStream(t *testing.T) {
 	next("data: 2")
 }
 
+func TestLiveStreamClosesWhenTokenDies(t *testing.T) {
+	e, p, tok := liveEnv(t)
+	ts := httptest.NewServer(e.h)
+	defer ts.Close()
+	resp, err := http.Get(ts.URL + "/_pa/live/pub?t=" + tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	e.setMode(p.ID, db.ShareLink, "")
+	done := make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("stream still open after epoch bump")
+	}
+}
+
 func TestLiveStreamLimitAndOff(t *testing.T) {
 	e, p, tok := liveEnv(t)
 	for i := 0; i < runtime.MaxStreams; i++ {

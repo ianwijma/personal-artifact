@@ -18,6 +18,8 @@ func TestInject(t *testing.T) {
 		"head attrs":      {`<HEAD lang="en"><meta></HEAD>`, `<HEAD lang="en">` + tag + `<meta></HEAD>`},
 		"header not head": {"<header>h</header>", tag + "<header>h</header>"},
 		"no head":         {"<p>hi</p>", tag + "<p>hi</p>"},
+		"html no head":    {`<!doctype html><html lang="en"><p>hi</p>`, `<!doctype html><html lang="en">` + tag + `<p>hi</p>`},
+		"doctype only":    {"<!DOCTYPE html>\n<p>hi</p>", "<!DOCTYPE html>" + tag + "\n<p>hi</p>"},
 	} {
 		if got := string(Inject([]byte(tc.in), tag)); got != tc.want {
 			t.Errorf("%s: got %q want %q", name, got, tc.want)
@@ -60,6 +62,11 @@ func TestTokenVerify(t *testing.T) {
 	other := Signer{Key: []byte("ffffffffffffffffffffffffffffffff"), TTL: time.Hour}
 	if _, _, err := other.Verify(ctx, fakePages{pg}, tok, now); err == nil {
 		t.Error("token from another key accepted")
+	}
+	reused := pg
+	reused.CreatedAt = 99
+	if _, _, err := s.Verify(ctx, fakePages{reused}, tok, now); err == nil {
+		t.Error("token accepted on a new page with a reused id")
 	}
 	bumped := pg
 	bumped.ShareEpoch = 6

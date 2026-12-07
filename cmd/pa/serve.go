@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -99,6 +100,8 @@ func runServe(args []string) error {
 			Logout:    gal.Logout(),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Request contexts end with the serve ctx, so SSE streams close on shutdown.
+		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
 	errc := make(chan error, 1)

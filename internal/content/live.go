@@ -27,7 +27,8 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, p, err := s.signer.Verify(r.Context(), s.deps.DB, runtime.FromRequest(r, true), s.deps.Now())
+	token := runtime.FromRequest(r, true)
+	_, p, err := s.signer.Verify(r.Context(), s.deps.DB, token, s.deps.Now())
 	if err != nil || p.Slug != r.PathValue("id") {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -57,13 +58,24 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	}
 	tick := time.NewTicker(hb)
 	defer tick.Stop()
+	// Rotate, mode change, trash or expiry end the stream.
+	valid := func() bool {
+		_, _, err := s.signer.Verify(r.Context(), s.deps.DB, token, s.deps.Now())
+		return err == nil
+	}
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case v := <-events:
+			if !valid() {
+				return
+			}
 			_, _ = fmt.Fprintf(w, "event: version\ndata: %s\n\n", strconv.FormatInt(v, 10))
 		case <-tick.C:
+			if !valid() {
+				return
+			}
 			_, _ = fmt.Fprint(w, ": ping\n\n")
 		}
 		if rc.Flush() != nil {

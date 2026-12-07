@@ -38,6 +38,9 @@ func (a *app) str(m map[string]any, k string) string {
 			}
 			return strings.Join(parts, ",")
 		}
+		if f, ok := v.(float64); ok {
+			return strconv.FormatFloat(f, 'f', -1, 64)
+		}
 		return fmt.Sprint(v)
 	}
 	return ""
