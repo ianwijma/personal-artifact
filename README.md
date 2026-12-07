@@ -21,6 +21,8 @@ docker run -d -p 8080:8080 -v pa-data:/data \
   ghcr.io/ianwijma/personal-artifacts:<tag>
 ```
 
+The image appears on ghcr.io after the first tagged release. Until then build it locally with `make image` (tag `personal-artifacts:dev`).
+
 The image runs as UID 65532; the `/data` volume must be writable by it.
 Use `-e PA_DEV=1` with an `http://` public URL for local tests only.
 

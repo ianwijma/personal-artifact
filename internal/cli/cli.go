@@ -268,6 +268,9 @@ var httpClient = &http.Client{Timeout: 5 * time.Minute}
 // call performs a request with retries (network error, 429, 502-504).
 func (a *app) call(method, path string, body []byte, ctype string) (*resp, error) {
 	var last *cliErr
+	// Only GET and publish (idempotent by manifest hash) may be retried after a
+	// lost or gateway-error reply; other methods retry only on 429.
+	idem := method == "GET" || path == "/api/v1/publish"
 	for try := 0; try < 3; try++ {
 		if try > 0 {
 			time.Sleep(backoff << (try - 1))
@@ -287,12 +290,18 @@ func (a *app) call(method, path string, body []byte, ctype string) (*resp, error
 		res, err := httpClient.Do(req)
 		if err != nil {
 			last = &cliErr{7, "unreachable", "cannot reach server: " + err.Error()}
+			if !idem {
+				return nil, last
+			}
 			continue
 		}
 		b, rerr := io.ReadAll(res.Body)
 		res.Body.Close()
 		if rerr != nil {
 			last = &cliErr{7, "unreachable", "reading response: " + rerr.Error()}
+			if !idem {
+				return nil, last
+			}
 			continue
 		}
 		r := &resp{status: res.StatusCode, hdr: res.Header, body: b}
@@ -301,8 +310,12 @@ func (a *app) call(method, path string, body []byte, ctype string) (*resp, error
 		}
 		last = apiError(r)
 		switch res.StatusCode {
-		case 429, 502, 503, 504:
+		case 429:
 			continue
+		case 502, 503, 504:
+			if idem {
+				continue
+			}
 		}
 		return nil, last
 	}

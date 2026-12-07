@@ -2,7 +2,7 @@ host: artifacts.example.com
 storage:
   url: "s3://my-bucket/artifacts?region=eu-west-1"
 persistence:
-  enabled: false
+  enabled: true
 tls:
   createCertificate: true
 secret:

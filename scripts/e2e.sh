@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PORT="${PORT:-18080}"
-IMAGE="personal-artifacts:dev"
+IMAGE="${IMAGE:-personal-artifacts:dev}"
 NAME="pa-e2e-$$"
 BASE="http://localhost:$PORT"
 WORK="$(mktemp -d)"

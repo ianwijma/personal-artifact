@@ -22,7 +22,7 @@ func (a *app) readStdin() (string, error) {
 			return "", err
 		}
 	}
-	s := strings.TrimSpace(b.String())
+	s := strings.TrimRight(b.String(), "\r\n")
 	if s == "" {
 		return "", usageErr("expected a value on stdin")
 	}

@@ -171,6 +171,34 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
+func TestCallRetryPolicy(t *testing.T) {
+	backoff = time.Millisecond
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		k := r.Method + " " + r.URL.Path
+		hits[k]++
+		if hits[k] == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	a := &app{server: srv.URL, token: "t"}
+	if _, err := a.call("GET", "/x", nil, ""); err != nil {
+		t.Errorf("GET should retry 503: %v", err)
+	}
+	if _, err := a.call("POST", "/api/v1/publish", nil, ""); err != nil {
+		t.Errorf("publish should retry 503: %v", err)
+	}
+	if _, err := a.call("DELETE", "/y", nil, ""); err == nil {
+		t.Errorf("DELETE must not retry 503")
+	}
+	if hits["DELETE /y"] != 1 {
+		t.Errorf("DELETE hits = %d, want 1", hits["DELETE /y"])
+	}
+}
+
 func TestPublish(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
