@@ -1,0 +1,276 @@
+<title>Personal Artifacts Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one readable column, short sections, each led by a picture or table; text stays in bullets. */
+:root {
+  --bg: #f4f6f9; --surface: #ffffff; --fg: #17202b; --muted: #566273; --line: #d9dfe7;
+  --accent: #2456c9; --accent-soft: #e4ecfb;
+  --good: #1d7a4c; --good-soft: #dff2e7; --warn: #9a5b00; --warn-soft: #fbeed3; --bad: #b3322b; --bad-soft: #fbe3e1;
+  --display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f141b; --surface: #171e28; --fg: #e7ecf2; --muted: #98a5b5; --line: #2a3442;
+  --accent: #86a9ff; --accent-soft: #1c2a47;
+  --good: #6fd19c; --good-soft: #153324; --warn: #f0b95a; --warn-soft: #3a2b0f; --bad: #ff8f87; --bad-soft: #3d1b19;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f141b; --surface: #171e28; --fg: #e7ecf2; --muted: #98a5b5; --line: #2a3442;
+  --accent: #86a9ff; --accent-soft: #1c2a47;
+  --good: #6fd19c; --good-soft: #153324; --warn: #f0b95a; --warn-soft: #3a2b0f; --bad: #ff8f87; --bad-soft: #3d1b19;
+  color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 17px; line-height: 1.65; }
+.wrap { max-width: 900px; margin: 0 auto; padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 44px; }
+section { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+h1 { font-family: var(--display); font-size: 2.1rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-size: 1.35rem; line-height: 1.25; margin: 0; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 0; }
+p { margin: 0; max-width: 65ch; }
+.lede { color: var(--muted); }
+.eyebrow { font-size: .78rem; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; max-width: 68ch; }
+code { font-family: var(--mono); font-size: .88em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.verdict { background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 8px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; }
+.verdict strong { font-family: var(--display); font-size: 1.15rem; }
+
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .93rem; line-height: 1.45; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .76rem; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+
+.pill { display: inline-block; font-size: .76rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.pill.core { background: var(--accent-soft); color: var(--accent); }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; overflow-x: auto; }
+.diagram svg { display: block; min-width: 660px; width: 100%; height: auto; }
+.diagram text { font-family: var(--body); fill: var(--fg); }
+.diagram .sub { fill: var(--muted); font-size: 12px; }
+.diagram .box { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+.diagram .hot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.diagram .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.diagram .head { fill: var(--muted); }
+.diagram .lbl { font-size: 12px; fill: var(--muted); }
+
+pre.term { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; overflow-x: auto; font-family: var(--mono); font-size: .86rem; line-height: 1.7; }
+pre.term .c { color: var(--muted); }
+pre.term .o { color: var(--good); }
+
+.phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.phase { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.phase .n { font-family: var(--display); font-weight: 600; color: var(--accent); font-size: .85rem; letter-spacing: .05em; }
+.phase h3 { font-family: var(--display); font-size: 1.02rem; }
+.phase ul { font-size: .9rem; line-height: 1.45; gap: 3px; }
+.note { font-size: .88rem; color: var(--muted); }
+</style>
+
+<div class="wrap">
+
+<header>
+  <section>
+    <span class="eyebrow">Research report and plan · 7 Dec 2026</span>
+    <h1>A self-hosted home for your artifacts</h1>
+    <p class="lede">Publish pages from any Claude account to your own homelab. Driven by a CLI and a skill. Permanent by default, with optional clean-up.</p>
+    <div class="verdict">
+      <strong>Verdict: we build our own small server. artifact-server is not chosen.</strong>
+      <ul>
+        <li><b>Pilot (v0.1.2):</b> it works. Publish, versions, comments and isolated page addresses all run.</li>
+        <li><b>Missing:</b> auto clean-up, password or secret links, Markdown rendering.</li>
+        <li><b>Heavy:</b> 1.26 GB image. It needs a login provider (OIDC), and the Helm chart needs Postgres plus object storage.</li>
+        <li><b>Built for teams.</b> A small personal service fits better.</li>
+      </ul>
+    </div>
+  </section>
+</header>
+
+<section>
+  <span class="eyebrow">The problem</span>
+  <h2>Why Claude Artifacts does not fit several accounts</h2>
+  <div class="scroll"><table>
+    <tr><th>Claude Artifacts today</th><th>Your version</th></tr>
+    <tr><td>Publishing needs a claude.ai login</td><td>A token per machine or account, all pointing at one server</td></tr>
+    <tr><td>Pages live on Anthropic servers</td><td>Pages live on your cluster, in storage you choose</td></tr>
+    <tr><td>Gallery is per account</td><td>One gallery for everything, tagged by which account published</td></tr>
+    <tr><td>Viewers often need a Claude login</td><td>You decide: private, link, password or public</td></tr>
+    <tr><td>No expiry setting</td><td>Permanent by default, optional expiry per page</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <span class="eyebrow">How it works</span>
+  <h2>One small service, two front doors</h2>
+  <div class="diagram">
+    <svg viewBox="0 0 860 380" role="img" aria-label="Architecture: Claude accounts publish through a skill and CLI to the server, which stores files and metadata. Viewers open pages inside a locked frame.">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="head"/></marker></defs>
+
+      <rect class="box" x="10" y="20" width="170" height="52" rx="8"/><text x="95" y="43" text-anchor="middle" font-size="14" font-weight="600">Claude account A</text><text class="sub" x="95" y="60" text-anchor="middle">laptop</text>
+      <rect class="box" x="10" y="92" width="170" height="52" rx="8"/><text x="95" y="115" text-anchor="middle" font-size="14" font-weight="600">Claude account B</text><text class="sub" x="95" y="132" text-anchor="middle">work machine</text>
+      <rect class="box" x="10" y="164" width="170" height="52" rx="8"/><text x="95" y="187" text-anchor="middle" font-size="14" font-weight="600">Claude account C</text><text class="sub" x="95" y="204" text-anchor="middle">server / CI</text>
+
+      <rect class="box" x="235" y="80" width="150" height="76" rx="8"/><text x="310" y="108" text-anchor="middle" font-size="14" font-weight="600">Skill + CLI</text><text class="sub" x="310" y="126" text-anchor="middle">same on every machine</text><text class="sub" x="310" y="142" text-anchor="middle">own token each</text>
+
+      <rect class="hot" x="450" y="60" width="180" height="116" rx="8"/><text x="540" y="92" text-anchor="middle" font-size="15" font-weight="600">Artifact server</text><text class="sub" x="540" y="112" text-anchor="middle">one Docker image</text><text class="sub" x="540" y="129" text-anchor="middle">API · gallery · comments</text><text class="sub" x="540" y="146" text-anchor="middle">clean-up job</text>
+
+      <rect class="box" x="690" y="30" width="160" height="60" rx="8"/><text x="770" y="56" text-anchor="middle" font-size="14" font-weight="600">Files</text><text class="sub" x="770" y="74" text-anchor="middle">disk or S3, your choice</text>
+      <rect class="box" x="690" y="130" width="160" height="60" rx="8"/><text x="770" y="156" text-anchor="middle" font-size="14" font-weight="600">Metadata</text><text class="sub" x="770" y="174" text-anchor="middle">SQLite file</text>
+
+      <rect class="box" x="235" y="280" width="150" height="64" rx="8"/><text x="310" y="308" text-anchor="middle" font-size="14" font-weight="600">Viewer</text><text class="sub" x="310" y="326" text-anchor="middle">you, or anyone you share with</text>
+      <rect class="box" x="450" y="268" width="180" height="88" rx="8"/><text x="540" y="296" text-anchor="middle" font-size="14" font-weight="600">Locked frame</text><text class="sub" x="540" y="315" text-anchor="middle">page content runs boxed in</text><text class="sub" x="540" y="331" text-anchor="middle">cannot touch your login</text>
+
+      <path class="arrow" d="M180 46 L232 100" marker-end="url(#ah)"/>
+      <path class="arrow" d="M180 118 L232 118" marker-end="url(#ah)"/>
+      <path class="arrow" d="M180 190 L232 138" marker-end="url(#ah)"/>
+      <path class="arrow" d="M385 118 L447 118" marker-end="url(#ah)"/><text class="lbl" x="416" y="110" text-anchor="middle">publish</text>
+      <path class="arrow" d="M630 96 L687 64" marker-end="url(#ah)"/>
+      <path class="arrow" d="M630 140 L687 158" marker-end="url(#ah)"/>
+      <path class="arrow" d="M385 312 L447 312" marker-end="url(#ah)"/><text class="lbl" x="416" y="304" text-anchor="middle">opens</text>
+      <path class="arrow" d="M540 268 L540 179" marker-end="url(#ah)"/><text class="lbl" x="548" y="228">served by</text>
+      <path class="arrow" d="M290 280 C 270 230, 280 200, 300 159" marker-end="url(#ah)" stroke-dasharray="5 4"/><text class="lbl" x="196" y="240">comments go back</text><text class="lbl" x="196" y="255">to the agent</text>
+    </svg>
+  </div>
+  <ul>
+    <li><b>Publish door:</b> the agent runs the CLI. It sends a file or folder and gets a URL back.</li>
+    <li><b>View door:</b> pages open at <code>/page/&lt;pageid&gt;</code> on one domain, in a locked frame that cannot touch the server's login.</li>
+    <li><b>Loop:</b> comments left on a page can be read by the agent on its next turn.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">How it feels</span>
+  <h2>What you and the agent type</h2>
+<pre class="term"><span class="c"># publish one file, get a link</span>
+$ pa publish report.html
+<span class="o">https://artifacts.home.example/page/k3x9</span>
+
+<span class="c"># same name again = new version, same link</span>
+$ pa publish ./site --slug roadmap
+
+<span class="c"># Markdown is rendered for you (with diagrams)</span>
+$ pa publish notes.md --expire 7d
+
+<span class="c"># everything else</span>
+$ pa list                      <span class="c"># all pages, all accounts</span>
+$ pa comments roadmap --json   <span class="c"># the agent reads feedback</span>
+$ pa pull roadmap              <span class="c"># get the source back to edit</span>
+$ pa share roadmap --password  <span class="c"># or --public, --private</span>
+$ pa rm roadmap                <span class="c"># goes to trash for 7 days</span></pre>
+  <p class="note"><code>pa</code> is a working name. The skill is a short instruction file that tells Claude when and how to call it.</p>
+</section>
+
+<section>
+  <span class="eyebrow">Features</span>
+  <h2>What to build, and where each idea comes from</h2>
+  <div class="scroll"><table>
+    <tr><th>Feature</th><th>What it does</th><th>Seen in</th><th>When</th></tr>
+    <tr><td>Stable link + versions</td><td>Each publish is a new version. Roll back any time.</td><td>Claude, here.now</td><td><span class="pill core">Core</span></td></tr>
+    <tr><td>HTML, Markdown, folders</td><td>Single page, rendered Markdown, or a multi-file site.</td><td>Claude</td><td><span class="pill core">Core</span></td></tr>
+    <tr><td>Many accounts</td><td>One token per machine. Revoke one without touching others.</td><td>new</td><td><span class="pill core">Core</span></td></tr>
+    <tr><td>Storage choice</td><td>One setting picks disk or S3.</td><td>new</td><td><span class="pill core">Core</span></td></tr>
+    <tr><td>Clean-up</td><td>Off by default. Per-page expiry, or "not viewed for N days". Trash first.</td><td>here.now, Netlify Drop</td><td><span class="pill core">Core</span></td></tr>
+    <tr><td>Sharing modes</td><td>Private, secret link, password, public.</td><td>here.now</td><td><span class="pill core">Core</span></td></tr>
+    <tr><td>Gallery</td><td>Search, tags, filter by account.</td><td>Claude</td><td><span class="pill core">Core</span></td></tr>
+    <tr><td>Comments on text</td><td>Select text, leave a note. The agent reads it and replies.</td><td>Claude, Vercel, Plannotator</td><td><span class="pill good">Block 2</span></td></tr>
+    <tr><td>Live update</td><td>Open pages refresh when a new version lands.</td><td>Claude</td><td><span class="pill good">Block 2</span></td></tr>
+    <tr><td>Version compare</td><td>See what changed between two versions: added text green, removed text red.</td><td>Confluence</td><td><span class="pill good">Block 2</span></td></tr>
+    <tr><td>Page data store</td><td>Small saved data per page: polls, checklists, forms.</td><td>Claude, Val Town</td><td><span class="pill warn">Block 3</span></td></tr>
+    <tr><td>Secret-hiding proxy</td><td>A page calls an API without showing the key.</td><td>here.now</td><td><span class="pill warn">Block 3</span></td></tr>
+    <tr><td>Expiring share link</td><td>A link that stops working after a set time.</td><td>new</td><td><span class="pill warn">Block 3</span></td></tr>
+    <tr><td>View counts</td><td>See which pages are still used. Feeds clean-up.</td><td>here.now</td><td><span class="pill warn">Block 3</span></td></tr>
+    <tr><td>Export</td><td>Clean print view; save as PDF from your browser.</td><td>new</td><td><span class="pill warn">Block 3</span></td></tr>
+  </table></div>
+  <p class="note">Everything in this table gets built. The column shows the order.</p>
+</section>
+
+<section>
+  <span class="eyebrow">Storage</span>
+  <h2>Where files live is one setting</h2>
+  <pre class="term"><span class="c"># default: a folder on a cluster volume</span>
+STORAGE_URL=file:///data/artifacts
+
+<span class="c"># or any S3-style store</span>
+STORAGE_URL=s3://artifacts?endpoint=garage.home.example</pre>
+  <div class="scroll"><table>
+    <tr><th>Option</th><th>Good for</th><th>Rating</th></tr>
+    <tr><td>Cluster volume</td><td>Simplest. Start here.</td><td><span class="pill good">Default</span></td></tr>
+    <tr><td>Garage</td><td>Small, built for homelabs, S3-style.</td><td><span class="pill good">Good</span></td></tr>
+    <tr><td>SeaweedFS</td><td>S3-style, more moving parts.</td><td><span class="pill warn">Fine</span></td></tr>
+    <tr><td>RustFS</td><td>New. Risky for data you want to keep.</td><td><span class="pill warn">Wait</span></td></tr>
+    <tr><td>MinIO</td><td>Reported as no longer maintained in its free edition.</td><td><span class="pill bad">Avoid</span></td></tr>
+  </table></div>
+  <p class="note">Page info (names, versions, comments, expiry) sits in one SQLite file, backed up to the same storage.</p>
+</section>
+
+<section>
+  <span class="eyebrow">Safety</span>
+  <h2>Agent-written pages are untrusted code</h2>
+  <ul>
+    <li>One domain. Pages live at <code>/page/&lt;pageid&gt;</code>. No wildcard certificate needed.</li>
+    <li>Page content runs in a locked frame by default. One setting turns it off.</li>
+    <li>Pages may load scripts only from the same CDN list as Claude. You can adjust the list.</li>
+    <li>CLI uses tokens. The gallery has its own simple owner login. No single sign-on.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">Existing tools</span>
+  <h2>What is already out there</h2>
+  <div class="scroll"><table>
+    <tr><th>Tool</th><th>What it is</th><th>Gap for you</th><th>Fit</th></tr>
+    <tr><td>plannotator/artifact-server</td><td>Self-hosted publish with CLI, skill, MCP, versions, comments, Helm.</td><td>Young (v0.1). No expiry, no password links. Needs OIDC, and Postgres on Helm. 1.26 GB image.</td><td><span class="pill warn">Not chosen</span></td></tr>
+    <tr><td>Plannotator</td><td>Annotate plans and pages, feedback goes to the agent.</td><td>Not a host. Good model for comments.</td><td><span class="pill warn">Borrow</span></td></tr>
+    <tr><td>here.now</td><td>Hosted publish for agents. Best feature set.</td><td>Not self-hosted.</td><td><span class="pill warn">Borrow</span></td></tr>
+    <tr><td>Remark42, Comentario</td><td>Self-hosted comment boxes.</td><td>Comments under a page, not pinned to text.</td><td><span class="pill warn">Maybe</span></td></tr>
+    <tr><td>Hypothesis</td><td>Notes pinned to text on any page.</td><td>Heavy to run. Its anchoring library is reusable.</td><td><span class="pill warn">Borrow</span></td></tr>
+    <tr><td>HedgeDoc, Outline, Docmost</td><td>Wikis and note tools.</td><td>They edit documents. They do not host agent pages.</td><td><span class="pill bad">No</span></td></tr>
+    <tr><td>Caddy, dufs, static servers</td><td>Plain file hosting.</td><td>No versions, tokens, expiry or comments.</td><td><span class="pill bad">No</span></td></tr>
+    <tr><td>LibreChat, Open WebUI</td><td>Chat apps with artifact panels.</td><td>Tied to their own chat. Not checked in depth.</td><td><span class="pill bad">No</span></td></tr>
+  </table></div>
+  <p class="note">Artifact-server findings come from its docs, its source and a local test run of v0.1.2.</p>
+</section>
+
+<section>
+  <span class="eyebrow">Plan</span>
+  <h2>Five steps, each one usable on its own</h2>
+  <div class="phases">
+    <div class="phase"><span class="n">STEP 1</span><h3>Server</h3><ul><li>Publish, versions, serve</li><li>Storage setting</li><li>Tokens, Docker image, Helm</li></ul></div>
+    <div class="phase"><span class="n">STEP 2</span><h3>CLI + skill</h3><ul><li><code>pa</code> commands</li><li>Skill shared via Skillshare</li><li>Use it from two accounts</li></ul></div>
+    <div class="phase"><span class="n">STEP 3</span><h3>Gallery + clean-up</h3><ul><li>Gallery, search, sharing</li><li>Expiry and trash</li><li>Markdown rendering</li></ul></div>
+    <div class="phase"><span class="n">STEP 4</span><h3>Block 2 features</h3><ul><li>Comments on text</li><li>Live update</li><li>Version compare</li></ul></div>
+    <div class="phase"><span class="n">STEP 5</span><h3>Block 3 features</h3><ul><li>Page data store, secret-hiding proxy</li><li>Expiring share link</li><li>View counts, export</li></ul></div>
+  </div>
+  <h3>The build</h3>
+  <ul>
+    <li><b>Go:</b> one program in a small image (about 30 MB). Gallery is built in.</li>
+    <li><b>SQLite</b> for page info. No database server to run.</li>
+    <li><b>Cluster volume</b> for files by default. S3 stays one setting away.</li>
+    <li><b>One copy running</b> on the cluster. Enough for personal use.</li>
+    <li><b>CLI + skill only.</b> No MCP server.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">Sources</span>
+  <h2>Where this comes from</h2>
+  <ul class="note">
+    <li><a href="https://code.claude.com/docs/en/artifacts">Claude Code artifacts docs</a> · <a href="https://support.claude.com/en/articles/9547008-share-artifacts">Sharing artifacts</a></li>
+    <li><a href="https://github.com/plannotator/artifact-server">plannotator/artifact-server</a> · <a href="https://github.com/backnotprop/plannotator">Plannotator</a></li>
+    <li><a href="https://here.now/docs">here.now docs</a> · <a href="https://vercel.com/docs/comments">Vercel comments</a> · <a href="https://docs.val.town/llms-full.txt">Val Town docs</a></li>
+    <li><a href="https://hackernoon.com/three-security-boundaries-for-hosting-untrusted-ai-generated-html">Hosting untrusted AI-generated HTML</a> · <a href="https://www.simonwillison.net/2024/Aug/28/how-anthropic-built-artifacts">How Anthropic built Artifacts</a></li>
+    <li><a href="https://pkg.go.dev/gocloud.dev/blob">gocloud.dev/blob</a> · <a href="https://www.w3.org/TR/annotation-model/">W3C Web Annotation</a></li>
+  </ul>
+  <p class="note">Not checked: v0, Observable, Surge, CodePen, and prices. Storage and stack advice is partly from standard practice, not from sources read this session.</p>
+</section>
+
+</div>
