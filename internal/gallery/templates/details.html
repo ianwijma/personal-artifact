@@ -49,7 +49,13 @@
 <label><input type="checkbox" name="rotate"> Rotate (invalidate old links and grants)</label>
 <button type="submit">Save sharing</button>
 </form>
-{{if $p.SecretURL}}<p>Secret link: <code>{{$p.SecretURL}}</code></p>{{end}}
+{{if $p.SecretURL}}<p>Secret link: <code>{{$p.SecretURL}}</code></p>
+<p>{{if $p.ShareExpiresAt}}Link expires {{short (deref $p.ShareExpiresAt)}}.{{else}}Link never expires.{{end}}</p>
+<form data-api="{{$api}}/share" data-method="PUT">
+<input type="hidden" name="mode" value="link">
+<input type="text" name="expire" data-null-empty placeholder="7d or 2030-01-01T00:00:00Z (empty = never)">
+<button type="submit">Set link expiry</button>
+</form>{{end}}
 </section>
 {{end}}
 

@@ -135,9 +135,10 @@ func (a *API) share(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Mode     string  `json:"mode"`
-		Password *string `json:"password"`
-		Rotate   bool    `json:"rotate"`
+		Mode     string          `json:"mode"`
+		Password *string         `json:"password"`
+		Rotate   bool            `json:"rotate"`
+		Expire   json.RawMessage `json:"expire"` // "7d" | RFC3339 | null (link mode only)
 	}
 	if !decodeBody(w, r, &body) {
 		return
@@ -147,7 +148,32 @@ func (a *API) share(w http.ResponseWriter, r *http.Request) {
 		e.write(w)
 		return
 	}
-	if changed {
+	// Share link expiry (spec section 17): link mode only. Leaving link mode
+	// clears it; rotate keeps it unless a new one is given. An expiry change on
+	// its own does not bump the epoch.
+	expireChanged := false
+	switch {
+	case body.Expire != nil && string(body.Expire) != "null":
+		var s string
+		if err := json.Unmarshal(body.Expire, &s); err != nil {
+			invalid("invalid_expire", "expire must be a string or null").write(w)
+			return
+		}
+		if body.Mode != db.ShareLink {
+			invalid("invalid_expire", "expire only applies to link mode").write(w)
+			return
+		}
+		at, e := a.parseExpiry(s)
+		if e != nil {
+			e.write(w)
+			return
+		}
+		patch.ShareExpiresAt, expireChanged = &at, true
+	case body.Mode != db.ShareLink && p.ShareExpiresAt != nil,
+		body.Mode == db.ShareLink && body.Expire != nil && p.ShareExpiresAt != nil: // explicit null
+		patch.ClearShareExpiresAt, expireChanged = true, true
+	}
+	if changed || expireChanged {
 		patch.UpdatedByToken = tokenID(r)
 		if err := a.deps.DB.UpdatePage(r.Context(), p.ID, patch); err != nil {
 			a.internal(w, err)
@@ -162,6 +188,7 @@ func (a *API) share(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"mode": p.ShareMode, "url": a.pageURL(p.Slug)}
 	if p.ShareMode == db.ShareLink {
 		out["secret_url"] = a.secretURL(p)
+		out["share_expires_at"] = ts(p.ShareExpiresAt)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -63,6 +63,12 @@ func (s *Server) secretLink(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, loginURL(slug), http.StatusFound)
 		return
 	}
+	if linkExpired(p, s.deps.Now()) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusGone)
+		_, _ = io.WriteString(w, "<!doctype html><meta charset=\"utf-8\"><title>Link expired</title><p>This link expired.</p>")
+		return
+	}
 	s.setGrant(w, p, auth.GrantLink)
 	redirect(w, r, "/page/"+p.Slug+"/", http.StatusFound)
 }
