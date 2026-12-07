@@ -253,6 +253,110 @@
     });
   });
 
+  // Viewer comments (D19, D26): when the page setting is on, a floating button opens
+  // a panel (shadow DOM) listing all comments with reply and a form. Off = the
+  // endpoint answers 403 and nothing is added to the page.
+  rt.features.push(function () {
+    if (window.parent !== window || !window.fetch) return;
+    var path = '/_pa/comments/' + encodeURIComponent(rt.page);
+    rt.req(path).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (data) {
+      if (data) viewerUI(data.comments || []);
+    }).catch(function () { /* no comments UI */ });
+
+    function viewerUI(list) {
+      var name = '', anchor = null, replyTo = null;
+      var host = document.createElement('div');
+      host.setAttribute('data-pa-host', '');
+      host.style.cssText = 'all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483645';
+      var root = host.attachShadow({ mode: 'closed' });
+      var style = document.createElement('style');
+      style.textContent =
+        '*{box-sizing:border-box;font:13px/1.4 system-ui,sans-serif}' +
+        '.box{background:#fff;color:#111;border:1px solid #888;border-radius:6px;box-shadow:0 2px 12px #0005;' +
+        'width:320px;max-width:calc(100vw - 32px);max-height:70vh;overflow:auto;padding:8px;margin-bottom:8px}' +
+        '.c{border-top:1px solid #ddd;padding:6px 0}.r{margin-left:14px}.q{font-style:italic;color:#555;margin:2px 0}' +
+        '.b{white-space:pre-wrap}.m{color:#555;font-size:12px}' +
+        'input,textarea{width:100%;margin:2px 0}button{cursor:pointer}' +
+        '.t{background:#1d4ed8;color:#fff;border:0;border-radius:4px;padding:6px 12px;float:right}.box{clear:both}' +
+        '.err{color:#b91c1c}';
+      var box = el('div', 'box'), toggle = el('button', 't');
+      var listEl = el('div'), form = el('form'), who = el('input'), msg = el('textarea'), note = el('div', 'm'),
+        send = el('button'), err = el('div', 'err');
+      box.style.display = 'none';
+      who.placeholder = 'Your name (max 40)'; who.maxLength = 40; who.required = true;
+      msg.placeholder = 'Comment'; msg.rows = 3; msg.maxLength = 10240; msg.required = true;
+      send.type = 'submit'; send.textContent = 'Send';
+      form.appendChild(note); form.appendChild(who); form.appendChild(msg); form.appendChild(send); form.appendChild(err);
+      box.appendChild(listEl); box.appendChild(form);
+      root.appendChild(style); root.appendChild(box); root.appendChild(toggle);
+      (document.body || document.documentElement).appendChild(host);
+
+      function el(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
+      function text(parent, tag, cls, s) { var e = el(tag, cls); e.textContent = s; parent.appendChild(e); return e; }
+
+      function renderNote() {
+        note.textContent = '';
+        if (replyTo) note.textContent = 'Replying to ' + replyTo.author_label + ' (click Comments to cancel)';
+        else if (anchor) note.textContent = 'On: "' + anchor.quote.exact.slice(0, 80) + '"';
+      }
+
+      function render() {
+        toggle.textContent = 'Comments (' + list.length + ')';
+        listEl.textContent = '';
+        list.filter(function (c) { return !c.parent_id; }).forEach(function (c) {
+          var d = text(listEl, 'div', 'c', '');
+          text(d, 'div', 'm', c.author_label + ' ' + c.created_at.slice(0, 16).replace('T', ' ') + (c.state === 'resolved' ? ' (resolved)' : ''));
+          if (c.quote) text(d, 'div', 'q', '"' + c.quote + '"');
+          text(d, 'div', 'b', c.body);
+          list.filter(function (r) { return r.parent_id === c.id; }).forEach(function (r) {
+            var rd = text(d, 'div', 'r', '');
+            text(rd, 'div', 'm', r.author_label + ' ' + r.created_at.slice(0, 16).replace('T', ' '));
+            text(rd, 'div', 'b', r.body);
+          });
+          var rb = text(d, 'button', '', 'Reply');
+          rb.onclick = function () { replyTo = c; anchor = null; renderNote(); msg.focus(); };
+        });
+        renderNote();
+      }
+
+      function open(show) { box.style.display = show ? 'block' : 'none'; }
+      toggle.onclick = function () {
+        var show = box.style.display === 'none';
+        if (!show && replyTo) { replyTo = null; renderNote(); }
+        open(show);
+        if (show) refresh();
+      };
+
+      function refresh() {
+        rt.req(path).then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
+          if (data) { list = data.comments || []; render(); }
+        }).catch(function () { /* keep the old list */ });
+      }
+
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        name = who.value;
+        var body = { name: name, body: msg.value };
+        if (replyTo) body.parent_id = replyTo.id; else if (anchor) body.anchor = anchor;
+        err.textContent = '';
+        rt.req(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (d) {
+              if (!res.ok) throw new Error((d.error && d.error.message) || 'Could not send');
+              msg.value = ''; replyTo = null; anchor = null;
+              refresh();
+            });
+          }).catch(function (x) { err.textContent = x.message; });
+      };
+
+      who.value = name;
+      render();
+      selectionButton(function (a) { anchor = a; replyTo = null; renderNote(); open(true); msg.focus(); });
+    }
+  });
+
   rt.features.forEach(function (f) {
     try { f(rt); } catch (e) { /* ignore */ }
   });
