@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raw</title>
+<link rel="stylesheet" href="/_pa/assets/markdown.css">
+<link rel="stylesheet" href="/_pa/assets/chroma.css">
+</head>
+<body>
+<main>
+<h1 id="raw">Raw</h1>
+<div class="box" onclick="x()">raw <b>html</b></div>
+<script>window.ok = 1</script>
+
+</main>
+</body>
+</html>

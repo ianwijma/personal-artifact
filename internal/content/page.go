@@ -1,0 +1,289 @@
+package content
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ianwijma/personal-artifact/internal/auth"
+	"github.com/ianwijma/personal-artifact/internal/blob"
+	"github.com/ianwijma/personal-artifact/internal/db"
+)
+
+var slugRe = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
+
+// parseSeg splits `<id>` or `<id>@<n>`. ver is 0 for the current version.
+func parseSeg(seg string) (slug string, ver int64, ok bool) {
+	slug, num, has := strings.Cut(seg, "@")
+	if !slugRe.MatchString(slug) {
+		return "", 0, false
+	}
+	if !has {
+		return slug, 0, true
+	}
+	n, err := strconv.ParseInt(num, 10, 64)
+	if err != nil || n < 1 || strconv.FormatInt(n, 10) != num {
+		return "", 0, false
+	}
+	return slug, n, true
+}
+
+// statusWriter remembers the status code ServeContent chose.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(c int) {
+	w.status = c
+	w.ResponseWriter.WriteHeader(c)
+}
+
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
+	s.setPageHeaders(w.Header())
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	seg, sub, hasSlash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/page/"), "/")
+	slug, ver, ok := parseSeg(seg)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if !hasSlash {
+		redirect(w, r, "/page/"+seg+"/", http.StatusMovedPermanently)
+		return
+	}
+	sub = "/" + sub
+	ctx := r.Context()
+	now := s.deps.Now()
+
+	owner := s.deps.Auth.OwnerFromRequest(r)
+	p, err := s.deps.DB.GetPageBySlug(ctx, slug)
+	missing := errors.Is(err, db.ErrNotFound)
+	if err != nil && !missing {
+		s.fail(w, "get page", err)
+		return
+	}
+	dead := !missing && (p.TrashedAt != nil || (p.ExpiresAt != nil && *p.ExpiresAt <= now.Unix()))
+
+	if owner {
+		if missing {
+			http.NotFound(w, r)
+			return
+		}
+		if dead {
+			gone(w)
+			return
+		}
+	} else {
+		if missing || dead {
+			redirect(w, r, loginURL(slug), http.StatusFound)
+			return
+		}
+		if to := s.denyRedirect(r, p, now); to != "" {
+			redirect(w, r, to, http.StatusFound)
+			return
+		}
+	}
+
+	// Access granted. Resolve version and file.
+	vnum := p.CurrentVersion
+	if ver > 0 {
+		vnum = ver
+	}
+	if vnum < 1 {
+		http.NotFound(w, r)
+		return
+	}
+	v, err := s.deps.DB.GetVersion(ctx, p.ID, vnum)
+	if errors.Is(err, db.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		s.fail(w, "get version", err)
+		return
+	}
+	vf, to, found, err := s.resolve(ctx, v, sub)
+	if err != nil {
+		s.fail(w, "resolve", err)
+		return
+	}
+	if to != "" {
+		redirect(w, r, "/page/"+seg+to, http.StatusMovedPermanently)
+		return
+	}
+	status := http.StatusOK
+	if !found {
+		// Archive 404.html with status 404, else plain 404.
+		nf, ok, err := s.versionFile(ctx, v.ID, "404.html")
+		if err != nil {
+			s.fail(w, "404.html", err)
+			return
+		}
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		vf, status = nf, http.StatusNotFound
+	}
+
+	public := p.ShareMode == db.SharePublic
+	h := w.Header()
+	switch {
+	case ver > 0 && public:
+		h.Set("Cache-Control", "max-age=31536000, immutable")
+	case ver > 0:
+		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	case public:
+		h.Set("Cache-Control", "public, no-cache")
+	}
+	if !public {
+		h.Set("Vary", "Cookie")
+	}
+	s.serveFile(w, r, p, vf, status)
+}
+
+// resolve maps a sub-path to a version file (spec section 8): `/` is the entry,
+// `dir/` is dir/index.html, a missing `x` falls back to `x.html`. A bare
+// `dir` that has an index redirects to `dir/` (redirect = that suffix).
+func (s *Server) resolve(ctx context.Context, v db.Version, sub string) (vf db.VersionFile, redirectTo string, found bool, err error) {
+	try := func(name string) bool {
+		if err != nil {
+			return false
+		}
+		var ok bool
+		vf, ok, err = s.versionFile(ctx, v.ID, name)
+		return ok
+	}
+	switch {
+	case sub == "/":
+		found = try(v.Entry)
+	case strings.HasSuffix(sub, "/"):
+		found = try(sub[1:] + "index.html")
+	default:
+		name := sub[1:]
+		if try(name) || try(name+".html") {
+			found = true
+		} else if try(name + "/index.html") {
+			return vf, sub + "/", false, err
+		}
+	}
+	return vf, "", found, err
+}
+
+func (s *Server) versionFile(ctx context.Context, versionID int64, name string) (db.VersionFile, bool, error) {
+	f, err := s.deps.DB.GetVersionFile(ctx, versionID, name)
+	if errors.Is(err, db.ErrNotFound) {
+		return db.VersionFile{}, false, nil
+	}
+	return f, err == nil, err
+}
+
+func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf db.VersionFile, status int) {
+	rc, _, err := s.deps.Blob.Open(r.Context(), blob.BlobKey(vf.BlobSHA256))
+	if err != nil {
+		s.fail(w, "open blob", err)
+		return
+	}
+	defer rc.Close()
+	h := w.Header()
+	ct := vf.ContentType
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	h.Set("Content-Type", ct) // stored type; never sniffed
+	if status != http.StatusOK {
+		h.Set("Content-Length", strconv.FormatInt(vf.Size, 10))
+		w.WriteHeader(status)
+		if r.Method != http.MethodHead {
+			_, _ = io.Copy(w, rc)
+		}
+		return
+	}
+	h.Set("ETag", `"`+vf.BlobSHA256+`"`)
+	sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+	http.ServeContent(sw, r, "", time.Time{}, rc)
+	if sw.status == http.StatusOK {
+		s.touchViewed(r.Context(), p.ID)
+	}
+}
+
+// touchViewed writes last_viewed_at at most once per hour per page.
+func (s *Server) touchViewed(ctx context.Context, pageID int64) {
+	now := s.deps.Now()
+	s.viewedMu.Lock()
+	last, ok := s.viewed[pageID]
+	if ok && now.Sub(last) < time.Hour {
+		s.viewedMu.Unlock()
+		return
+	}
+	s.viewed[pageID] = now
+	s.viewedMu.Unlock()
+	if err := s.deps.DB.TouchPageViewed(ctx, pageID, now.Unix()); err != nil {
+		s.deps.Logger.Warn("touch last_viewed_at", "err", err)
+	}
+}
+
+// denyRedirect applies the share mode to a non-owner. It returns "" when the
+// request may proceed, else the redirect target (no existence oracle).
+func (s *Server) denyRedirect(r *http.Request, p db.Page, now time.Time) string {
+	switch p.ShareMode {
+	case db.SharePublic:
+		return ""
+	case db.ShareLink:
+		if s.hasGrant(r, p, auth.GrantLink, now) {
+			return ""
+		}
+	case db.SharePassword:
+		if s.hasGrant(r, p, auth.GrantPassword, now) {
+			return ""
+		}
+		return "/_pa/login/" + p.Slug
+	}
+	return loginURL(p.Slug)
+}
+
+// hasGrant checks the grant cookie: signature, page, share_epoch, expiry, and
+// that its kind is the one the current mode accepts.
+func (s *Server) hasGrant(r *http.Request, p db.Page, want string, now time.Time) bool {
+	c, err := r.Cookie(auth.GrantCookieName(p.Slug, s.deps.Auth.Dev))
+	if err != nil {
+		return false
+	}
+	kind, ok := auth.VerifyGrant(s.deps.Config.SecretKey, c.Value, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch, now.Unix())
+	return ok && kind == want
+}
+
+func loginURL(slug string) string {
+	if !slugRe.MatchString(slug) {
+		return "/login"
+	}
+	return "/login?next=/page/" + slug + "/"
+}
+
+func redirect(w http.ResponseWriter, r *http.Request, to string, code int) {
+	if r.URL.RawQuery != "" && !strings.Contains(to, "?") {
+		to += "?" + r.URL.RawQuery
+	}
+	w.Header().Set("Location", to)
+	w.WriteHeader(code)
+}
+
+func gone(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusGone)
+	_, _ = io.WriteString(w, "<!doctype html><meta charset=\"utf-8\"><title>Gone</title><p>This page has been removed.</p>")
+}
+
+func (s *Server) fail(w http.ResponseWriter, what string, err error) {
+	s.deps.Logger.Error("content: "+what, "err", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
+}
