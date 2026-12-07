@@ -48,7 +48,7 @@ When the user says they left feedback: run `pa comments <slug> --state open --js
 ## Other commands
 
 Full table and JSON shapes: `references/cli.md`.
-Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
+Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa compare <slug> <a> <b>` (what changed between versions; only text changes are marked), `pa export <slug>` (opens the print view; the user saves it as PDF), `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
 
 ## Exit codes
 

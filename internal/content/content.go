@@ -11,6 +11,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/diff"
 	"github.com/ianwijma/personal-artifact/internal/markdown"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
@@ -41,6 +42,7 @@ type Server struct {
 	deps Deps
 	mux  *http.ServeMux
 
+	diff      *diff.Engine
 	signer    runtime.Signer
 	heartbeat time.Duration // SSE keep-alive; 0 = default
 
@@ -70,10 +72,15 @@ func New(d Deps) *Server {
 		signer:         runtime.Signer{Key: d.Config.SecretKey, TTL: d.Config.PageTokenTTL},
 	}
 	s.sandboxCSP, s.sourcesCSP = PageCSP(d.Config)
+	s.diff = &diff.Engine{DB: d.DB, Blob: d.Blob, MaxBytes: d.Config.DiffMaxKB * 1024}
 
 	s.mux = http.NewServeMux()
 	s.mux.Handle(markdown.AssetPrefix, markdown.Handler())
 	s.mux.Handle(runtime.AssetPath, runtime.AssetHandler())
+	s.mux.Handle(runtime.PrintJSPath, runtime.StaticHandler("text/javascript; charset=utf-8", runtime.PrintJS()))
+	s.mux.Handle(runtime.PrintCSSPath, runtime.StaticHandler("text/css; charset=utf-8", runtime.PrintCSS()))
+	s.mux.Handle(diff.JSPath, runtime.StaticHandler("text/javascript; charset=utf-8", diff.JS()))
+	s.mux.Handle(diff.CSSPath, runtime.StaticHandler("text/css; charset=utf-8", diff.CSS()))
 	s.mux.HandleFunc("/_pa/live/{id}", s.live)
 	s.mux.HandleFunc("/_pa/comments/{id}", s.viewerComments)
 	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
