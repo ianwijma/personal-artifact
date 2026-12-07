@@ -280,13 +280,6 @@ func TestPagesVersionsFiles(t *testing.T) {
 	if len(tr) != 1 || tr[0].TrashReason != TrashManual || tr[0].TrashedAt == nil {
 		t.Errorf("trashed = %+v", tr)
 	}
-	if err := d.RestorePage(ctx, id2); err != nil {
-		t.Fatal(err)
-	}
-	p2, _ := d.GetPageByID(ctx, id2)
-	if p2.TrashedAt != nil || p2.TrashReason != "" {
-		t.Errorf("restore: %+v", p2)
-	}
 
 	// purge cascades
 	if err := d.DeletePage(ctx, id); err != nil {

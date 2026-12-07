@@ -374,7 +374,7 @@ Exit codes:
 | 6 | invalid input | 413, 422 |
 | 7 | server unreachable | network error, 502-504, 429 after retries |
 
-- Retries: 3 tries with backoff on network errors, 429, 502-504. Publish retry is safe (idempotent by manifest hash).
+- Retries: 3 tries with backoff on network errors, 429, 502-504. Publish retry on a lost reply or 502-504 is safe only with `--id` (idempotent by manifest hash); a create (no `--id`) retries only on 429.
 
 ---
 

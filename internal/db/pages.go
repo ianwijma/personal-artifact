@@ -242,19 +242,6 @@ func (d *DB) TrashPage(ctx context.Context, id int64, reason string) error {
 	return nil
 }
 
-// RestorePage takes a page out of the trash.
-func (d *DB) RestorePage(ctx context.Context, id int64) error {
-	res, err := d.ExecContext(ctx,
-		`UPDATE pages SET trashed_at = NULL, trash_reason = NULL, updated_at = ? WHERE id = ?`, now(), id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
 // TouchPageViewed sets last_viewed_at (callers throttle).
 func (d *DB) TouchPageViewed(ctx context.Context, id int64, at int64) error {
 	_, err := d.ExecContext(ctx, `UPDATE pages SET last_viewed_at = ? WHERE id = ?`, at, id)

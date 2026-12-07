@@ -15,13 +15,13 @@ import (
 const maxTitleRunes = 200
 
 type publishMeta struct {
-	ID       string    `json:"id"`
-	Slug     *string   `json:"slug"` // rejected; kept only to detect old callers
-	Title    *string   `json:"title"`
-	Tags     *[]string `json:"tags"`
-	Expire   *string   `json:"expire"`
-	Share    *string   `json:"share"`
-	Password *string   `json:"password"`
+	ID       string          `json:"id"`
+	Slug     json.RawMessage `json:"slug"` // rejected; kept only to detect old callers (any presence, also null)
+	Title    *string         `json:"title"`
+	Tags     *[]string       `json:"tags"`
+	Expire   *string         `json:"expire"`
+	Share    *string         `json:"share"`
+	Password *string         `json:"password"`
 }
 
 // publish handles POST /api/v1/publish.
@@ -86,7 +86,7 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if meta.Slug != nil {
+	if len(meta.Slug) > 0 {
 		invalid("invalid_meta", "meta.slug is not accepted; the server gives the page ID. To update a page pass its ID as id").write(w)
 		return
 	}
@@ -278,6 +278,16 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 		pp.Tags = &ok
 	}
 	pageID, newVer, err := a.deps.DB.PublishVersion(ctx, pp)
+	// A concurrent create may have taken the random ID: retry with a new one.
+	for i := 0; i < 5 && meta.ID == "" && errors.Is(err, db.ErrSlugTaken); i++ {
+		s, rerr := randomSlug()
+		if rerr != nil {
+			a.internal(w, rerr)
+			return
+		}
+		pp.Slug = s
+		pageID, newVer, err = a.deps.DB.PublishVersion(ctx, pp)
+	}
 	if errors.Is(err, db.ErrSlugTaken) {
 		auth.WriteError(w, http.StatusConflict, "conflict", "slug was taken concurrently")
 		return

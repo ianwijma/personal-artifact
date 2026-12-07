@@ -32,7 +32,7 @@ pa() {
 status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 body_has() { # body_has <needle> <curl args...>
   local needle="$1"; shift
-  curl -s "$@" | grep -q -- "$needle"
+  curl -s "$@" | grep -- "$needle" >/dev/null
 }
 
 echo "== build"
@@ -90,7 +90,7 @@ J="$(pa publish "$WORK/src/hello.html" --id "$ID_HTML" --tag e2e --json)"
 check "re-publish idempotent (created:false)" test "$(jq -r .created <<<"$J")" = "false"
 J="$(pa publish "$WORK/src/hello.html" --id "$ID_HTML" --tag e2e --expire 7d --json)"
 check "meta-only change: no new version" test "$(jq -r '"\(.created) \(.version)"' <<<"$J")" = "false 1"
-check "publish: --slug is a usage error" bash -c "! XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa publish '$WORK/src/hello.html' --slug x >/dev/null 2>&1"
+check "publish: --slug is a usage error (exit 2)" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa publish '$WORK/src/hello.html' --slug x >/dev/null 2>&1; test \$? -eq 2"
 
 check "list contains $ID_HTML" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa list --json | jq -e '.pages[] | select(.slug==\"$ID_HTML\")'"
 
@@ -145,7 +145,7 @@ check "gallery: list 200" test "$(status -b "$GJAR" "$BASE/")" = "200"
 check "gallery: list shows slug" body_has "$ID_HTML" -b "$GJAR" "$BASE/"
 check "gallery: list shows title" body_has "Hello HTML" -b "$GJAR" "$BASE/"
 check "gallery: q filter finds page" body_has "<code>$ID_SITE</code>" -b "$GJAR" "$BASE/?q=$ID_SITE"
-check "gallery: q filter hides other page" bash -c '! curl -s -b "$1" "$2" | grep -q -- "<code>$3</code>"' _ "$GJAR" "$BASE/?q=$ID_SITE" "$ID_HTML"
+check "gallery: q filter hides other page" bash -c '! curl -s -b "$1" "$2" | grep -- "<code>$3</code>" >/dev/null' _ "$GJAR" "$BASE/?q=$ID_SITE" "$ID_HTML"
 check "gallery: details 200" test "$(status -b "$GJAR" "$BASE/details/$ID_HTML")" = "200"
 check "gallery: trash 200" test "$(status -b "$GJAR" "$BASE/trash")" = "200"
 check "gallery: tokens lists e2e" body_has "e2e" -b "$GJAR" "$BASE/tokens"
@@ -159,7 +159,7 @@ check "pull: app.css" test -f "$WORK/pulled/app.css"
 echo "== runtime (M4)"
 check "runtime: script tag injected into HTML" body_has "data-pa-page=\"$ID_SITE\"" "$BASE/page/$ID_SITE/"
 check "runtime: tag injected once" test "$(curl -s "$BASE/page/$ID_SITE/" | grep -o '/_pa/assets/runtime-' | wc -l)" = "1"
-check "runtime: CSS not modified" bash -c '! curl -s "$1" | grep -q "data-pa-page"' _ "$BASE/page/$ID_SITE/app.css"
+check "runtime: CSS not modified" bash -c '! curl -s "$1" | grep "data-pa-page" >/dev/null' _ "$BASE/page/$ID_SITE/app.css"
 check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-8.js")" = "200"
 check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-8.js"
 J="$(pa share $ID_SITE --link --expire 7d --json)"
@@ -170,7 +170,8 @@ printf 'e2e note' | pa comments add $ID_SITE --body-stdin --json >/dev/null
 check "comments: add then list shows it" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SERVER='$BASE' PA_TOKEN='$TOKEN' bin/pa comments $ID_SITE --json | jq -e '.comments[] | select(.body==\"e2e note\" and .author_kind==\"agent\")'"
 check "comments: review view 200 with session" test "$(status -b "$GJAR" "$BASE/review/$ID_SITE")" = "200"
 pa share $ID_SITE --public --comments on --json >/dev/null
-PTOKEN="$(curl -s "$BASE/page/$ID_SITE/" | grep -o 'data-pa-token="[^"]*"' | head -1 | cut -d'"' -f2)"
+PAGE_HTML="$(curl -s "$BASE/page/$ID_SITE/")"
+PTOKEN="$(printf '%s' "$PAGE_HTML" | grep -o 'data-pa-token="[^"]*"' | cut -d'"' -f2 | sed -n 1p || true)"
 check "comments: viewer can post with the page token (setting on)" test "$(status -X POST -H "Authorization: PA-Page $PTOKEN" -H 'Content-Type: application/json' -d '{"name":"Ann","body":"from a viewer"}' "$BASE/_pa/comments/$ID_SITE")" = "201"
 # Counts are flushed every 60 s: wait for the first flush.
 TOTAL=0

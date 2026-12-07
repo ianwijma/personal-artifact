@@ -206,8 +206,13 @@ func TestCallRetryPolicy(t *testing.T) {
 	if _, err := a.call("GET", "/x", nil, ""); err != nil {
 		t.Errorf("GET should retry 503: %v", err)
 	}
+	if _, err := a.call("POST", "/api/v1/publish", nil, ""); err == nil {
+		t.Errorf("publish without id must not retry 503")
+	}
+	hits["POST /api/v1/publish"] = 0
+	a.publishID = true
 	if _, err := a.call("POST", "/api/v1/publish", nil, ""); err != nil {
-		t.Errorf("publish should retry 503: %v", err)
+		t.Errorf("publish with id should retry 503: %v", err)
 	}
 	if _, err := a.call("DELETE", "/y", nil, ""); err == nil {
 		t.Errorf("DELETE must not retry 503")

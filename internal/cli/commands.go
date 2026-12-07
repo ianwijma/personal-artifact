@@ -115,12 +115,12 @@ func (a *app) whoami(args []string) error {
 }
 
 func (a *app) publish(args []string) error {
-	var id, oldSlug, title, expire, share string
+	var id, title, expire, share string
 	var tags stringList
-	var pwStdin bool
+	var pwStdin, slugSet bool
 	pos, err := a.parse("publish", args, func(fs *flag.FlagSet) {
 		fs.StringVar(&id, "id", "", "")
-		fs.StringVar(&oldSlug, "slug", "", "")
+		fs.Func("slug", "", func(string) error { slugSet = true; return nil })
 		fs.StringVar(&title, "title", "", "")
 		fs.Var(&tags, "tag", "")
 		fs.StringVar(&expire, "expire", "", "")
@@ -133,7 +133,7 @@ func (a *app) publish(args []string) error {
 	if err := a.need(1, pos); err != nil {
 		return err
 	}
-	if oldSlug != "" {
+	if slugSet {
 		return usageErr("--slug is gone: the server gives the page ID; to update a page pass --id <id>")
 	}
 	meta := map[string]any{}
@@ -170,6 +170,7 @@ func (a *app) publish(args []string) error {
 	fw, _ := mw.CreateFormFile("archive", "archive.tar.gz")
 	_, _ = fw.Write(archive)
 	_ = mw.Close()
+	a.publishID = id != ""
 	r, err := a.call("POST", "/api/v1/publish", buf.Bytes(), mw.FormDataContentType())
 	if err != nil {
 		return err

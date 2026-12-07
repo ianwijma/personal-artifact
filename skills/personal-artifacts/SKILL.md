@@ -20,7 +20,7 @@ Pages are versioned. The server gives every new page an ID (`slug` in the result
 - A change of only title, tags or expiry (same content) updates the page and makes no new version.
 - Never put secrets in argv. Passwords go on stdin: `printf '%s' "$PW" | pa publish ... --password-stdin`.
 - Logs go to stderr; stdout is exactly one JSON object, also for errors: `{"error":{"code","message"}}`.
-- Publishing is idempotent: same content gives `created:false`, exit 0.
+- Publishing with `--id` is idempotent (a create without `--id` is not): same content gives `created:false`, exit 0.
 - Default share mode is `private` (owner only). Change it only when the user asks.
 
 ## Publish
@@ -51,7 +51,7 @@ Show any `warnings` to the user (usually root-absolute URLs that will not work).
 
 ## Feedback
 
-When the user says they left feedback: run `pa comments <slug> --state open --json`, change the page, republish to the same slug, then `pa comments reply <id> --body-stdin` and `pa comments resolve <id>` per comment. Details: `references/feedback.md`.
+When the user says they left feedback: run `pa comments <slug> --state open --json`, change the page, republish with `--id <id>`, then `pa comments reply <id> --body-stdin` and `pa comments resolve <id>` per comment. Details: `references/feedback.md`.
 
 ## Other commands
 

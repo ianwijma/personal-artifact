@@ -80,6 +80,7 @@ type app struct {
 	stdout        io.Writer
 	stderr        io.Writer
 	getenv        func(string) string
+	publishID     bool // publish carries --id: safe to retry on a lost reply
 }
 
 type fileConfig struct {
@@ -281,9 +282,10 @@ var httpClient = &http.Client{Timeout: 5 * time.Minute}
 // call performs a request with retries (network error, 429, 502-504).
 func (a *app) call(method, path string, body []byte, ctype string) (*resp, error) {
 	var last *cliErr
-	// Only GET and publish (idempotent by manifest hash) may be retried after a
-	// lost or gateway-error reply; other methods retry only on 429.
-	idem := method == "GET" || path == "/api/v1/publish"
+	// Only GET and an update-publish (with --id; idempotent by manifest hash) may
+	// be retried after a lost or gateway-error reply; a create (no id) and other
+	// methods retry only on 429.
+	idem := method == "GET" || (path == "/api/v1/publish" && a.publishID)
 	for try := 0; try < 3; try++ {
 		if try > 0 {
 			time.Sleep(backoff << (try - 1))
