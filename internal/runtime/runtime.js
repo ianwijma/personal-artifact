@@ -35,7 +35,43 @@
     onUpdate: function (cb) {
       if (typeof cb === 'function') rt.updateListeners.push(cb);
     }
-    // data and fetch arrive with M7.
+  };
+
+  // Page data store (M7, D23): one shared key-value store per page, JSON values.
+  // Failures reject with an Error that has .status and .code (e.g. quota_exceeded).
+  function fail(res) {
+    return res.json().catch(function () { return {}; }).then(function (d) {
+      var e = new Error((d.error && d.error.message) || 'HTTP ' + res.status);
+      e.status = res.status;
+      e.code = d.error && d.error.code;
+      throw e;
+    });
+  }
+  var dataPath = '/_pa/data/' + encodeURIComponent(page);
+  function dataKey(key) { return dataPath + '/' + encodeURIComponent(key); }
+  window.pa.data = {
+    // get(key): the value, or undefined when the key does not exist.
+    get: function (key) {
+      return rt.req(dataKey(key)).then(function (res) {
+        if (res.status === 404) return undefined;
+        return res.ok ? res.json().then(function (d) { return d.value; }) : fail(res);
+      });
+    },
+    set: function (key, value) {
+      return rt.req(dataKey(key), { method: 'PUT', body: JSON.stringify(value), headers: { 'Content-Type': 'application/json' } })
+        .then(function (res) { return res.ok ? undefined : fail(res); });
+    },
+    delete: function (key) {
+      return rt.req(dataKey(key), { method: 'DELETE' }).then(function (res) {
+        return res.ok || res.status === 404 ? undefined : fail(res);
+      });
+    },
+    // list(prefix): [{key, value, updated_at}] sorted by key.
+    list: function (prefix) {
+      return rt.req(dataPath + '?prefix=' + encodeURIComponent(prefix || '')).then(function (res) {
+        return res.ok ? res.json().then(function (d) { return d.items; }) : fail(res);
+      });
+    }
   };
 
   rt.notifyUpdate = function (n) {
