@@ -77,7 +77,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/comments/{id}", a.getComment)
 	mux.HandleFunc("PATCH /api/v1/comments/{id}", a.patchComment)
 	mux.HandleFunc("DELETE /api/v1/comments/{id}", a.deleteComment)
-	mux.Handle("GET /api/v1/tokens",auth.RequireOwner(http.HandlerFunc(a.listTokens)))
+	mux.Handle("GET /api/v1/tokens", auth.RequireOwner(http.HandlerFunc(a.listTokens)))
 	mux.Handle("POST /api/v1/tokens", auth.RequireOwner(http.HandlerFunc(a.createToken)))
 	mux.Handle("DELETE /api/v1/tokens/{id}", auth.RequireOwner(http.HandlerFunc(a.revokeToken)))
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {

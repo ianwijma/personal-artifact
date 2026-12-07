@@ -63,7 +63,7 @@ func New(d Deps) *Server {
 		d.Logger = slog.Default()
 	}
 	s := &Server{
-		deps:         d,
+		deps:           d,
 		loginLimiter:   auth.NewLimiter(10, 15*time.Minute),
 		commentLimiter: auth.NewLimiter(10, time.Hour),
 		viewed:         map[int64]time.Time{},
