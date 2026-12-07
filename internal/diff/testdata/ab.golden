@@ -1,0 +1,8 @@
+<!DOCTYPE html><html><head><title>Report</title><style>h1{color:blue}</style></head>
+<body>
+<h1>Quarterly report</h1>
+<p>Revenue grew by <del class="pa-del">ten percent.</del> <ins class="pa-add">twelve percent in Europe.</ins></p>
+<ul><li>North</li><li><del class="pa-del">South</del> <ins class="pa-add">East</ins></li></ul>
+<script>var x = "changed";</script>
+
+</body></html>
