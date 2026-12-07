@@ -60,18 +60,23 @@ func runServe(args []string) error {
 	cs := content.New(content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc})
 	sw := sweeper.New(sweeper.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now})
 
+	if !cfg.PageSandbox {
+		logger.Warn("PA_PAGE_SANDBOX=false: pages run with full owner rights; only for pages you trust")
+	}
+
 	go sw.Run(ctx)
 
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: server.New(server.Deps{
-			DB:      database,
-			Blob:    store,
-			Logger:  logger,
-			API:     apiSrv.Handler(),
-			Content: cs.Handler(),
-			Login:   authSvc.LoginHandler(),
-			Logout:  authSvc.LogoutHandler(),
+			DB:        database,
+			Blob:      store,
+			Logger:    logger,
+			API:       apiSrv.Handler(),
+			Content:   cs.Handler(),
+			Login:     authSvc.LoginHandler(),
+			LoginPage: authSvc.LoginPageHandler(),
+			Logout:    authSvc.LogoutHandler(),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

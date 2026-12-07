@@ -73,6 +73,35 @@ func TestRouting(t *testing.T) {
 	}
 }
 
+func TestGalleryHeaders(t *testing.T) {
+	deps := newDeps(t)
+	deps.LoginPage = tag("loginpage")
+	h := New(deps)
+	want := map[string]string{
+		"Strict-Transport-Security": "max-age=31536000",
+		"X-Frame-Options":           "DENY",
+		"Content-Security-Policy":   "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+		"X-Content-Type-Options":    "nosniff",
+		"Referrer-Policy":           "same-origin",
+	}
+	for _, p := range []string{"/api/v1/whoami", "/healthz", "/readyz", "/login", "/"} {
+		rec := do(h, "GET", p)
+		for k, v := range want {
+			if got := rec.Header().Get(k); got != v {
+				t.Errorf("%s %s = %q, want %q", p, k, got, v)
+			}
+		}
+	}
+	for _, p := range []string{"/page/x/", "/_pa/assets/a.js"} {
+		rec := do(h, "GET", p)
+		for k := range want {
+			if rec.Header().Get(k) != "" {
+				t.Errorf("%s: unexpected %s", p, k)
+			}
+		}
+	}
+}
+
 func TestLoginNotMountedWhenNil(t *testing.T) {
 	h := New(newDeps(t))
 	if rec := do(h, "POST", "/login"); rec.Code != 404 {

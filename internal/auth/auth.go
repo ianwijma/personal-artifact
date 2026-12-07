@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"html"
 	"net"
 	"net/http"
 	"strings"
@@ -239,6 +240,20 @@ func (a *Auth) LoginHandler() http.Handler {
 			return
 		}
 		http.Redirect(w, r, safeNext(next), http.StatusSeeOther)
+	})
+}
+
+// LoginPageHandler handles GET /login: a plain unstyled password form that
+// POSTs to /login with a hidden, sanitised `next`.
+func (a *Auth) LoginPageHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		next := html.EscapeString(safeNext(r.URL.Query().Get("next")))
+		_, _ = w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"><title>Login</title></head><body>` +
+			`<form method="post" action="/login"><input type="hidden" name="next" value="` + next + `">` +
+			`<label>Password <input type="password" name="password" autofocus required></label> ` +
+			`<button type="submit">Log in</button></form></body></html>`))
 	})
 }
 

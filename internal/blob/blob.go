@@ -81,6 +81,11 @@ func Open(ctx context.Context, rawURL string) (Store, error) {
 		if q.Get("create_dir") == "" {
 			q.Set("create_dir", "true")
 		}
+		// Temp files next to the target: os.TempDir is often another
+		// filesystem (container /tmp vs PVC), and rename across devices fails.
+		if q.Get("no_tmp_dir") == "" {
+			q.Set("no_tmp_dir", "true")
+		}
 		u.RawQuery = q.Encode()
 	}
 	b, err := blob.OpenBucket(ctx, u.String())

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ianwijma/personal-artifact/internal/blob"
@@ -21,8 +22,31 @@ type Deps struct {
 	Gallery http.Handler // everything else; nil = 404 (M3 adds the gallery)
 
 	// Owner login/logout (auth package). Mounted only when non-nil.
-	Login  http.Handler // POST /login
-	Logout http.Handler // POST /logout
+	Login     http.Handler // POST /login
+	LoginPage http.Handler // GET /login
+	Logout    http.Handler // POST /logout
+}
+
+// galleryHeaders are set on every response outside /page/ and /_pa/ (spec section 8).
+var galleryHeaders = map[string]string{
+	"Strict-Transport-Security": "max-age=31536000",
+	"X-Frame-Options":           "DENY",
+	"Content-Security-Policy":   "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+	"X-Content-Type-Options":    "nosniff",
+	"Referrer-Policy":           "same-origin",
+}
+
+func galleryHeaderMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if !strings.HasPrefix(p, "/page/") && !strings.HasPrefix(p, "/_pa/") {
+			h := w.Header()
+			for k, v := range galleryHeaders {
+				h.Set(k, v)
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // New builds the top-level handler (section 2 path table).
@@ -64,6 +88,9 @@ func New(d Deps) http.Handler {
 	if d.Login != nil {
 		mux.Handle("POST /login", d.Login)
 	}
+	if d.LoginPage != nil {
+		mux.Handle("GET /login", d.LoginPage)
+	}
 	if d.Logout != nil {
 		mux.Handle("POST /logout", d.Logout)
 	}
@@ -75,7 +102,7 @@ func New(d Deps) http.Handler {
 		mux.Handle("/", http.NotFoundHandler())
 	}
 
-	return logRequests(d.Logger, mux)
+	return logRequests(d.Logger, galleryHeaderMiddleware(mux))
 }
 
 type statusWriter struct {
