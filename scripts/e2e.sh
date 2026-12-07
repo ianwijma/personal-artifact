@@ -127,6 +127,23 @@ check "list --trash contains e2e-md" bash -c "XDG_CONFIG_HOME='$WORK/cfg' PA_SER
 pa restore e2e-md --json >/dev/null
 check "restore: served again" test "$(status "$BASE/page/e2e-md/")" = "200"
 
+echo "== gallery"
+GJAR="$WORK/gjar"
+check "gallery: / redirects to login without session" test "$(status "$BASE/")" = "302"
+check "gallery: login page 200" test "$(status "$BASE/login")" = "200"
+check "gallery: wrong password rejected" test "$(status --data-urlencode "password=nope" "$BASE/login")" = "401"
+CODE="$(status -c "$GJAR" --data-urlencode "password=e2e-owner-pw" "$BASE/login")"
+check "gallery: login 303" test "$CODE" = "303"
+check "gallery: list 200" test "$(status -b "$GJAR" "$BASE/")" = "200"
+check "gallery: list shows slug" body_has "e2e-html" -b "$GJAR" "$BASE/"
+check "gallery: list shows title" body_has "Hello HTML" -b "$GJAR" "$BASE/"
+check "gallery: q filter finds page" body_has "<code>e2e-site</code>" -b "$GJAR" "$BASE/?q=e2e-site"
+check "gallery: q filter hides other page" bash -c '! curl -s -b "$1" "$2" | grep -q -- "<code>e2e-html</code>"' _ "$GJAR" "$BASE/?q=e2e-site"
+check "gallery: details 200" test "$(status -b "$GJAR" "$BASE/details/e2e-html")" = "200"
+check "gallery: trash 200" test "$(status -b "$GJAR" "$BASE/trash")" = "200"
+check "gallery: tokens lists e2e" body_has "e2e" -b "$GJAR" "$BASE/tokens"
+check "gallery: static app.js" test "$(status "$BASE/static/app.js")" = "200"
+
 echo "== pull"
 pa pull e2e-site --out "$WORK/pulled" --json >/dev/null
 check "pull: index.html" test -f "$WORK/pulled/index.html"

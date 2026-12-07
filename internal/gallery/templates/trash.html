@@ -1,0 +1,24 @@
+{{define "trash"}}{{template "head" .}}
+<h1>Trash</h1>
+{{if .Pages}}
+<table>
+<thead><tr><th>Title</th><th>Slug</th><th>Account</th><th>Trashed</th><th>Reason</th><th></th></tr></thead>
+<tbody>
+{{range .Pages}}
+<tr>
+<td><a href="/details/{{path .Slug}}">{{.Title}}</a></td>
+<td><code>{{.Slug}}</code></td>
+<td>{{.Account}}</td>
+<td>{{if .TrashedAt}}{{short (deref .TrashedAt)}}{{end}}</td>
+<td>{{.TrashReason}}</td>
+<td>
+<button type="button" data-api="/api/v1/pages/{{path .Slug}}/restore" data-method="POST">Restore</button>
+<button type="button" data-api="/api/v1/pages/{{path .Slug}}?purge=true" data-method="DELETE" data-confirm="Delete {{.Slug}} for good?">Purge</button>
+</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{if .Next}}<p><a href="{{.Next}}">Next</a></p>{{end}}
+{{else}}<p>Trash is empty.</p>{{end}}
+{{template "foot" .}}{{end}}

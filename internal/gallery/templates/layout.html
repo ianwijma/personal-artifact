@@ -1,0 +1,27 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal Artifacts</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+<strong>Personal Artifacts</strong>
+<nav>
+<a href="/"{{if eq .Nav "pages"}} class="on"{{end}}>Pages</a>
+<a href="/trash"{{if eq .Nav "trash"}} class="on"{{end}}>Trash</a>
+<a href="/tokens"{{if eq .Nav "tokens"}} class="on"{{end}}>Tokens</a>
+</nav>
+<form method="post" action="/logout"><button type="submit">Log out</button></form>
+</header>
+<main>
+<p id="msg" role="alert"></p>
+{{end}}
+
+{{define "foot"}}</main>
+</body>
+</html>
+{{end}}

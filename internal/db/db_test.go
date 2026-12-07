@@ -82,6 +82,21 @@ func TestTokens(t *testing.T) {
 	}
 }
 
+func TestListPagesQueryTag(t *testing.T) {
+	d, ctx := openTest(t), context.Background()
+	a, _ := d.CreatePage(ctx, "alpha", "Alpha", nil)
+	if _, err := d.CreatePage(ctx, "beta", "Beta", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetPageTags(ctx, a, []string{"finance"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.ListPagesQuery(ctx, PageQuery{Query: "finance"})
+	if err != nil || len(got) != 1 || got[0].Slug != "alpha" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
 func TestSessions(t *testing.T) {
 	d, ctx := openTest(t), context.Background()
 	if err := d.CreateSession(ctx, "h1", 1000, "ua"); err != nil {

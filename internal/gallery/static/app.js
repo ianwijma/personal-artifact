@@ -1,0 +1,79 @@
+// Gallery actions: forms and buttons with data-api call /api/v1 (or /login)
+// with fetch; the session cookie authenticates. No inline script (CSP).
+(function () {
+  'use strict';
+
+  function show(text, ok) {
+    var m = document.getElementById('msg');
+    if (!m) return;
+    m.textContent = text;
+    m.className = ok ? 'ok' : 'err';
+  }
+
+  // formBody builds the JSON body from a form's named fields.
+  function formBody(form) {
+    var body = {};
+    Array.prototype.forEach.call(form.elements, function (el) {
+      if (!el.name) return;
+      if (el.type === 'checkbox') { body[el.name] = el.checked; return; }
+      var v = el.value;
+      if (v === '' && el.hasAttribute('data-skip-empty')) return;
+      if (v === '' && el.hasAttribute('data-null-empty')) { body[el.name] = null; return; }
+      if (el.hasAttribute('data-list')) {
+        body[el.name] = v.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        return;
+      }
+      body[el.name] = v;
+    });
+    return body;
+  }
+
+  function call(el, method, url, body, form) {
+    var opts = { method: method, credentials: 'same-origin', headers: {} };
+    if (body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    show('Working...', true);
+    fetch(url, opts).then(function (res) {
+      if (res.status === 204) return { ok: true, data: {} };
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        return { ok: res.ok, data: data };
+      });
+    }).then(function (r) {
+      if (!r.ok) {
+        show((r.data.error && r.data.error.message) || 'Request failed', false);
+        return;
+      }
+      var out = el.getAttribute('data-show');
+      if (out) {
+        var box = document.getElementById('out');
+        box.textContent = 'Copy it now, it is shown only once: ' + r.data[out];
+        box.hidden = false;
+        show('Created. Reload the page to see the list.', true);
+        return;
+      }
+      var to = el.getAttribute('data-redirect');
+      var field = el.getAttribute('data-redirect-field');
+      if (field && form) to = form.elements[field].value;
+      if (to) { window.location.assign(to); } else { window.location.reload(); }
+    }).catch(function () { show('Network error', false); });
+  }
+
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f.getAttribute || !f.getAttribute('data-api')) return;
+    e.preventDefault();
+    call(f, f.getAttribute('data-method') || 'POST', f.getAttribute('data-api'), formBody(f), f);
+  });
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button[data-api]');
+    if (!b) return;
+    var c = b.getAttribute('data-confirm');
+    if (c && !window.confirm(c)) return;
+    var body = b.getAttribute('data-body');
+    call(b, b.getAttribute('data-method') || 'POST', b.getAttribute('data-api'),
+      body ? JSON.parse(body) : undefined, null);
+  });
+})();

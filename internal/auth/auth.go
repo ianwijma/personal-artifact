@@ -113,6 +113,15 @@ func (a *Auth) OwnerFromRequest(r *http.Request) bool {
 	return a.ownerSession(nil, r)
 }
 
+// OwnerSession is OwnerFromRequest for gallery requests: it also renews the
+// sliding session cookie on w. Never call it on /page/ responses.
+func (a *Auth) OwnerSession(w http.ResponseWriter, r *http.Request) bool {
+	return a.ownerSession(w, r)
+}
+
+// SafeNext returns n when it is a same-site relative path, else "/".
+func SafeNext(n string) string { return safeNext(n) }
+
 // ownerSession is OwnerFromRequest; with a non-nil w it also re-sets the
 // session cookie when the session slid (at most hourly). Never pass w on
 // /page/ responses.
@@ -168,6 +177,9 @@ func (a *Auth) APIMiddleware(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, id)))
 	})
 }
+
+// OriginOK reports whether the request's Origin equals PublicURL.
+func (a *Auth) OriginOK(r *http.Request) bool { return a.originOK(r) }
 
 func (a *Auth) originOK(r *http.Request) bool {
 	o := r.Header.Get("Origin")

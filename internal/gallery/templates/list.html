@@ -1,0 +1,32 @@
+{{define "list"}}{{template "head" .}}
+<h1>Pages</h1>
+<form method="get" action="/" class="filters">
+<input type="search" name="q" value="{{.Q}}" placeholder="Search title, id, tags">
+<input type="text" name="tag" value="{{.Tag}}" placeholder="Tag">
+<select name="account">
+<option value="">All accounts</option>
+{{$a := .Account}}{{range .Accounts}}<option value="{{.}}"{{if eq . $a}} selected{{end}}>{{.}}</option>{{end}}
+</select>
+<button type="submit">Filter</button>
+<a href="/">Reset</a>
+</form>
+{{if .Pages}}
+<table>
+<thead><tr><th>Title</th><th>Slug</th><th>Tags</th><th>Account</th><th>Share</th><th>Updated</th><th></th></tr></thead>
+<tbody>
+{{range .Pages}}
+<tr>
+<td><a href="/details/{{path .Slug}}">{{.Title}}</a></td>
+<td><code>{{.Slug}}</code></td>
+<td>{{range .Tags}}<a class="tag" href="/?tag={{.}}">{{.}}</a> {{end}}</td>
+<td>{{.Account}}</td>
+<td>{{.ShareMode}}</td>
+<td>{{short .UpdatedAt}}</td>
+<td><a href="/page/{{path .Slug}}/">Open</a></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{if .Next}}<p><a href="{{.Next}}">Next</a></p>{{end}}
+{{else}}<p>No pages.</p>{{end}}
+{{template "foot" .}}{{end}}
