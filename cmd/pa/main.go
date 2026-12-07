@@ -2,42 +2,48 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+
+	"github.com/ianwijma/personal-artifact/internal/cli"
 )
 
-// version is set at build time via -ldflags "-X main.version=...".
-var version = "dev"
-
-const usage = `usage: pa <command>
-
-commands:
-  version   print the version
-  serve     run the server
-  admin     server administration (tokens, password hash)
-`
+// version and commit are set at build time via
+// -ldflags "-X main.version=... -X main.commit=...".
+var (
+	version = "dev"
+	commit  = "unknown"
+)
 
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
 func run(args []string) int {
-	if len(args) == 0 {
-		fmt.Fprint(os.Stderr, usage)
-		return 2
+	if len(args) > 0 {
+		switch args[0] {
+		case "version":
+			return printVersion(args[1:])
+		case "serve":
+			return report(runServe(args[1:]))
+		case "admin":
+			return report(runAdmin(args[1:]))
+		}
 	}
-	switch args[0] {
-	case "version":
-		fmt.Println(version)
-		return 0
-	case "serve":
-		return report(runServe(args[1:]))
-	case "admin":
-		return report(runAdmin(args[1:]))
-	default:
-		fmt.Fprint(os.Stderr, usage)
-		return 2
+	return cli.Run(args, os.Stdin, os.Stdout, os.Stderr, os.Getenv)
+}
+
+func printVersion(args []string) int {
+	for _, a := range args {
+		if a == "--json" {
+			b, _ := json.Marshal(map[string]string{"version": version, "commit": commit})
+			fmt.Println(string(b))
+			return 0
+		}
 	}
+	fmt.Println(version)
+	return 0
 }
 
 func report(err error) int {

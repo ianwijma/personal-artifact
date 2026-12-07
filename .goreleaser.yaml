@@ -1,0 +1,24 @@
+version: 2
+
+project_name: pa
+
+builds:
+  - id: pa
+    main: ./cmd/pa
+    binary: pa
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "pa_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# Image push is left out; build and push the image separately (see Dockerfile).

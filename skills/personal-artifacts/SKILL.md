@@ -1,0 +1,68 @@
+---
+name: personal-artifacts
+description: Publish pages (HTML, Markdown or a folder) to the user's own self-hosted Personal Artifacts server with the `pa` CLI. Use ONLY when the user explicitly asks to publish to their own server ("my artifacts", "homelab", "pa"). It does not replace the built-in Artifact tool; for a normal "make an artifact" request, use that instead.
+---
+
+# Personal Artifacts (`pa`)
+
+`pa` publishes a file or folder to the user's own server and returns a URL.
+Pages are versioned. Publishing to the same slug adds a new version.
+
+## When to use
+
+- Only when the user names their own server ("my artifacts", "homelab", "pa").
+- Otherwise do not use this skill.
+
+## Rules
+
+- Always pass `--json`. Parse the JSON on stdout. Report `url` to the user (use `secret_url` if present: it is the link that works).
+- Always pass `--slug` for anything that may be updated later. Reuse the slug to publish a new version.
+- Never put secrets in argv. Passwords go on stdin: `printf '%s' "$PW" | pa publish ... --password-stdin`.
+- Logs go to stderr; stdout is exactly one JSON object, also for errors: `{"error":{"code","message"}}`.
+- Publishing is idempotent: same content gives `created:false`, exit 0.
+- Default share mode is `private` (owner only). Change it only when the user asks.
+
+## Publish
+
+```sh
+pa publish ./report.html --slug q3-report --title "Q3 report" --tag finance --json
+pa publish ./site-dir --slug demo --expire 7d --json
+printf '%s' "$PW" | pa publish ./notes.md --slug notes --share password --password-stdin --json
+```
+
+Result (core fields): `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, tags, warnings?`.
+Show any `warnings` to the user (usually root-absolute URLs that will not work).
+
+## Page rules (short)
+
+- Relative asset paths only (`style.css`, not `/style.css`).
+- Scripts only from the allowed CDNs; fonts from Google Fonts.
+- Wrap `localStorage`/`sessionStorage`/IndexedDB in try/catch (they throw in the sandbox).
+- Outside images, media and fetch/XHR over https are fine.
+- Details: `references/pages.md`.
+
+## Other commands
+
+Full table and JSON shapes: `references/cli.md`.
+Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
+
+## Exit codes
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | ok (also `created:false`) | Report the URL |
+| 1 | internal error | Retry once; if it repeats, show the error message to the user |
+| 2 | usage error (bad flags) | Fix the command, run again |
+| 3 | auth (no token, 401, 403) | Run `pa whoami` once. If it fails too, tell the user to run `pa login` (token on stdin). Do not retry in a loop |
+| 4 | not found | Check the slug with `pa list`; the page may be in the trash (`pa list --trash`) |
+| 5 | conflict (slug in trash) | Ask the user: `pa restore <slug>` or a different slug |
+| 6 | invalid input (422, 413) | Read the message (bad archive, too large, too many files); fix the files |
+| 7 | server unreachable | The CLI already retried 3 times. Tell the user the server cannot be reached; check `--server`/`PA_SERVER` |
+
+## Login (user does this)
+
+```sh
+pa login --server https://artifacts.example.com   # token is read from stdin
+```
+
+Config lives in `$XDG_CONFIG_HOME/pa/config.json`. Env `PA_SERVER` and `PA_TOKEN` override it; flags override env.

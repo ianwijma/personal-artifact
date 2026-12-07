@@ -1,0 +1,56 @@
+image:
+  repository: ghcr.io/ianwijma/personal-artifacts
+  tag: ""            # defaults to Chart appVersion
+  pullPolicy: IfNotPresent
+
+# Public host. PA_PUBLIC_URL is derived as https://<host>.
+host: artifacts.example.com
+
+ingress:
+  enabled: true
+  className: traefik   # k3s default
+  # Traefik has no body limit by default. For nginx add:
+  #   nginx.ingress.kubernetes.io/proxy-body-size: 64m
+  annotations: {}
+
+tls:
+  secretName: personal-artifacts-tls
+  # Create a cert-manager Certificate for `host` (no wildcard).
+  createCertificate: false
+  issuerRef:
+    name: letsencrypt
+    kind: ClusterIssuer
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClassName: ""
+  accessMode: ReadWriteOnce
+
+storage:
+  # file:///data/artifacts (PVC) or s3://bucket/prefix?region=...&endpoint=...
+  url: file:///data/artifacts
+
+# Non-secret PA_* settings, e.g. { PA_TRASH_DAYS: "7", PA_MAX_UPLOAD_MB: "50" }
+config: {}
+
+# Existing Secret with keys PA_SECRET_KEY, PA_OWNER_PASSWORD_HASH
+# and optional AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY.
+existingSecret: ""
+
+# Or let the chart create the Secret (ignored when existingSecret is set).
+secret:
+  secretKey: ""
+  ownerPasswordHash: ""
+  awsAccessKeyId: ""
+  awsSecretAccessKey: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []

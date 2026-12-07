@@ -1,0 +1,14 @@
+host: artifacts.example.com
+storage:
+  url: "s3://my-bucket/artifacts?region=eu-west-1"
+persistence:
+  enabled: true
+tls:
+  createCertificate: true
+secret:
+  secretKey: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+  ownerPasswordHash: "$argon2id$v=19$m=65536,t=3,p=2$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA"
+  awsAccessKeyId: "AKIAEXAMPLE"
+  awsSecretAccessKey: "example-secret"
+config:
+  PA_TRASH_DAYS: 14
