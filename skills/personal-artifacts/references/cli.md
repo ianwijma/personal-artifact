@@ -30,6 +30,8 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 | `pa expire <slug> <7d\|date\|never>` | set or clear expiry | `Page` |
 | `pa tag <slug> [--add x]... [--rm y]...` | edit tags | `Page` |
 | `pa open <slug>` | open in browser (prints URL if no browser) | `{url}` |
+| `pa compare <slug> <a> <b> [--open]` | compare two versions: text changes of b since a (added green, removed red); `--open` opens the view in the browser | `{url, added_words, removed_words, files:[{path, status: added\|removed\|changed\|same, added_words, removed_words}]}` |
+| `pa export <slug> [--version N]` | open the print view in the browser; the user picks "Save as PDF" in the print dialog. No file is written | `{url}` |
 | `pa rm <slug>` | move to trash | `Page` |
 | `pa restore <slug>` | back from trash | `Page` |
 | `pa purge <slug>` | delete for good (only when trashed) | `{slug, purged:true}` |

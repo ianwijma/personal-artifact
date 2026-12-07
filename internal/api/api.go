@@ -18,6 +18,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/diff"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
 	"github.com/ianwijma/personal-artifact/internal/stats"
 )
@@ -30,6 +31,8 @@ type Deps struct {
 	Logger *slog.Logger
 	Now    func() time.Time
 	Auth   *auth.Auth
+	// Diff is the compare engine shared with the content server (nil = own engine).
+	Diff *diff.Engine
 	// BlobMu is shared with the sweeper: publish holds RLock from before blob
 	// writes until its DB tx commits; blob GC holds Lock.
 	BlobMu *sync.RWMutex
@@ -40,6 +43,7 @@ type Deps struct {
 // API serves /api/v1.
 type API struct {
 	deps Deps
+	diff *diff.Engine
 }
 
 // New builds the API.
@@ -53,7 +57,10 @@ func New(d Deps) *API {
 	if d.BlobMu == nil {
 		d.BlobMu = &sync.RWMutex{}
 	}
-	return &API{deps: d}
+	if d.Diff == nil {
+		d.Diff = &diff.Engine{DB: d.DB, Blob: d.Blob, MaxBytes: d.Config.DiffMaxKB * 1024}
+	}
+	return &API{deps: d, diff: d.Diff}
 }
 
 // Handler returns the handler for every /api/v1/ path (the full path is
@@ -66,6 +73,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/pages/{slug}", a.getPage)
 	mux.HandleFunc("PATCH /api/v1/pages/{slug}", a.patchPage)
 	mux.HandleFunc("GET /api/v1/pages/{slug}/stats", a.pageStats)
+	mux.HandleFunc("GET /api/v1/pages/{slug}/compare", a.compare)
 	mux.HandleFunc("GET /api/v1/pages/{slug}/versions", a.listVersions)
 	mux.HandleFunc("GET /api/v1/pages/{slug}/versions/{n}/archive", a.archive)
 	mux.HandleFunc("POST /api/v1/pages/{slug}/rollback", a.rollback)

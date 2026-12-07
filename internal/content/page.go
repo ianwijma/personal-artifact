@@ -18,20 +18,33 @@ import (
 
 var slugRe = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$`)
 
-// parseSeg splits `<id>` or `<id>@<n>`. ver is 0 for the current version.
-func parseSeg(seg string) (slug string, ver int64, ok bool) {
+// parseSeg splits `<id>`, `<id>@<n>` or `<id>@<a>~<b>`. ver is 0 for the
+// current version; for a compare view ver is a and cmp is b.
+func parseSeg(seg string) (slug string, ver, cmp int64, ok bool) {
 	slug, num, has := strings.Cut(seg, "@")
 	if !slugRe.MatchString(slug) {
-		return "", 0, false
+		return "", 0, 0, false
 	}
 	if !has {
-		return slug, 0, true
+		return slug, 0, 0, true
 	}
-	n, err := strconv.ParseInt(num, 10, 64)
-	if err != nil || n < 1 || strconv.FormatInt(n, 10) != num {
-		return "", 0, false
+	first, second, two := strings.Cut(num, "~")
+	num1 := func(s string) (int64, bool) {
+		n, err := strconv.ParseInt(s, 10, 64)
+		return n, err == nil && n >= 1 && strconv.FormatInt(n, 10) == s
 	}
-	return slug, n, true
+	a, ok := num1(first)
+	if !ok {
+		return "", 0, 0, false
+	}
+	if !two {
+		return slug, a, 0, true
+	}
+	b, ok := num1(second)
+	if !ok {
+		return "", 0, 0, false
+	}
+	return slug, a, b, true
 }
 
 // statusWriter remembers the status code ServeContent chose.
@@ -53,7 +66,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seg, sub, hasSlash := strings.Cut(strings.TrimPrefix(r.URL.Path, "/page/"), "/")
-	slug, ver, ok := parseSeg(seg)
+	slug, ver, cmp, ok := parseSeg(seg)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -100,6 +113,10 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	if ver > 0 {
 		vnum = ver
 	}
+	var from *db.Version // compare view: version a
+	if cmp > 0 {
+		vnum = cmp
+	}
 	if vnum < 1 {
 		http.NotFound(w, r)
 		return
@@ -111,6 +128,17 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	} else if err != nil {
 		s.fail(w, "get version", err)
 		return
+	}
+	if cmp > 0 {
+		va, err := s.deps.DB.GetVersion(ctx, p.ID, ver)
+		if errors.Is(err, db.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		} else if err != nil {
+			s.fail(w, "get version", err)
+			return
+		}
+		from = &va
 	}
 	vf, to, found, err := s.resolve(ctx, v, sub)
 	if err != nil {
@@ -158,7 +186,10 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	case p.ShareMode == db.SharePassword:
 		kind = runtime.KindPassword
 	}
-	s.serveFile(w, r, p, vf, status, view{version: vnum, current: ver == 0, kind: kind})
+	s.serveFile(w, r, p, vf, status, view{
+		version: vnum, current: ver == 0 && cmp == 0, kind: kind,
+		from: from, to: v, print: r.URL.Query().Get("_pa") == "print",
+	})
 }
 
 // view describes what a /page/ request resolved to, for the runtime tag.
@@ -166,6 +197,10 @@ type view struct {
 	version int64
 	current bool
 	kind    string // viewer kind for the page token
+
+	from  *db.Version // compare view: version a (version b is `to`)
+	to    db.Version
+	print bool // ?_pa=print
 }
 
 // resolve maps a sub-path to a version file (spec section 8): `/` is the entry,
@@ -229,16 +264,34 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 			h.Set("Cache-Control", "private, no-cache")
 		}
 	}
-	if isHTML && s.deps.Config.Runtime && vf.Size <= runtime.MaxInjectBytes {
+	withRuntime := s.deps.Config.Runtime && vf.Size <= runtime.MaxInjectBytes
+	compare := v.from != nil && status == http.StatusOK
+	if isHTML && (withRuntime || compare || v.print) {
 		body, err := io.ReadAll(rc)
 		if err != nil {
 			s.fail(w, "read blob", err)
 			return
 		}
-		tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: v.version, Epoch: p.ShareEpoch, Kind: v.kind}, s.deps.Now())
-		body = runtime.Inject(body, runtime.Tag(runtime.TagParams{
-			Slug: p.Slug, Version: v.version, Current: v.current, Token: tok, Origin: s.deps.Config.PublicURL,
-		}))
+		tags := ""
+		if compare {
+			var tag string
+			body, tag, err = s.compareBody(r.Context(), v, vf, body)
+			if err != nil {
+				s.fail(w, "compare", err)
+				return
+			}
+			tags += tag
+		}
+		if v.print {
+			tags += runtime.PrintTag()
+		}
+		if withRuntime {
+			tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: v.version, Epoch: p.ShareEpoch, Kind: v.kind}, s.deps.Now())
+			tags += runtime.Tag(runtime.TagParams{
+				Slug: p.Slug, Version: v.version, Current: v.current, Token: tok, Origin: s.deps.Config.PublicURL,
+			})
+		}
+		body = runtime.Inject(body, tags)
 		h.Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(status)
 		if r.Method != http.MethodHead {

@@ -153,8 +153,8 @@ echo "== runtime (M4)"
 check "runtime: script tag injected into HTML" body_has 'data-pa-page="e2e-site"' "$BASE/page/e2e-site/"
 check "runtime: tag injected once" test "$(curl -s "$BASE/page/e2e-site/" | grep -o '/_pa/assets/runtime-' | wc -l)" = "1"
 check "runtime: CSS not modified" bash -c '! curl -s "$1" | grep -q "data-pa-page"' _ "$BASE/page/e2e-site/app.css"
-check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-2.js")" = "200"
-check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-2.js"
+check "runtime: JS asset 200" test "$(status "$BASE/_pa/assets/runtime-6.js")" = "200"
+check "runtime: JS asset has window.pa" body_has "window.pa" "$BASE/_pa/assets/runtime-6.js"
 J="$(pa share e2e-site --link --expire 7d --json)"
 check "share expire: share_expires_at set" test "$(jq -r '.share_expires_at // empty' <<<"$J")" != ""
 
@@ -173,6 +173,14 @@ for _ in $(seq 1 75); do
   sleep 1
 done
 check "stats: pa stats returns a count (got $TOTAL)" test "$TOTAL" -ge 1
+
+echo "== compare and print (M6)"
+printf '<!doctype html><html><head><title>Site</title></head><body><p>site-marker-3 plus fresh-words</p></body></html>\n' > "$WORK/src/site/index.html"
+pa publish "$WORK/src/site" --slug e2e-site --json >/dev/null
+J="$(pa compare e2e-site 1 2 --json)"
+check "compare: added_words > 0" test "$(jq -r .added_words <<<"$J")" -gt 0
+check "compare: view has pa-add marks" body_has 'pa-add' -b "$GJAR" "$BASE/page/e2e-site@1~2/"
+check "print: view references the print asset" body_has '/_pa/assets/print-' "$BASE/page/e2e-site/?_pa=print"
 
 echo
 if [ "$FAILS" -eq 0 ]; then

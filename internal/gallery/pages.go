@@ -146,6 +146,19 @@ func (g *Gallery) review(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// compare handles GET /compare/{slug}?a=&b=: the details form (no script
+// needed) redirects to the compare view `/page/<slug>@a~b/`.
+func (g *Gallery) compare(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	a, errA := strconv.ParseInt(q.Get("a"), 10, 64)
+	b, errB := strconv.ParseInt(q.Get("b"), 10, 64)
+	if errA != nil || errB != nil || a < 1 || b < 1 {
+		http.Error(w, "a and b must be version numbers", http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, "/page/"+url.PathEscape(r.PathValue("slug"))+"@"+strconv.FormatInt(a, 10)+"~"+strconv.FormatInt(b, 10)+"/", http.StatusFound)
+}
+
 // trash handles GET /trash.
 func (g *Gallery) trash(w http.ResponseWriter, r *http.Request) {
 	f := url.Values{"state": {"trash"}, "limit": {"200"}}

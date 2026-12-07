@@ -22,10 +22,17 @@ import (
 )
 
 // Version names the embedded runtime file; bump it when runtime.js changes.
-const Version = "2"
+const Version = "6"
 
 // AssetPath is where the runtime JS is served.
 const AssetPath = "/_pa/assets/runtime-" + Version + ".js"
+
+// Print view assets (M6); bump PrintVersion when print.js or print.css change.
+const (
+	PrintVersion = "1"
+	PrintJSPath  = "/_pa/assets/print-" + PrintVersion + ".js"
+	PrintCSSPath = "/_pa/assets/print-" + PrintVersion + ".css"
+)
 
 // MaxInjectBytes: HTML above this size is served without injection.
 const MaxInjectBytes = 10 << 20
@@ -33,22 +40,40 @@ const MaxInjectBytes = 10 << 20
 //go:embed runtime.js
 var runtimeJS []byte
 
+//go:embed print.js
+var printJS []byte
+
+//go:embed print.css
+var printCSS []byte
+
 // JS returns the embedded runtime script.
 func JS() []byte { return runtimeJS }
 
+// PrintJS and PrintCSS return the embedded print view assets.
+func PrintJS() []byte  { return printJS }
+func PrintCSS() []byte { return printCSS }
+
 // AssetHandler serves the runtime JS (long-cached; the file name is versioned).
-func AssetHandler() http.Handler {
+func AssetHandler() http.Handler { return StaticHandler("text/javascript; charset=utf-8", runtimeJS) }
+
+// StaticHandler serves one embedded, versioned asset with a long cache.
+func StaticHandler(contentType string, data []byte) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		h := w.Header()
-		h.Set("Content-Type", "text/javascript; charset=utf-8")
+		h.Set("Content-Type", contentType)
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 		h.Set("X-Content-Type-Options", "nosniff")
-		_, _ = w.Write(runtimeJS)
+		_, _ = w.Write(data)
 	})
+}
+
+// PrintTag is the stylesheet and script of the print view.
+func PrintTag() string {
+	return `<link rel="stylesheet" href="` + PrintCSSPath + `"><script src="` + PrintJSPath + `"></script>`
 }
 
 // --- injection ---

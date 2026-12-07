@@ -89,7 +89,7 @@ func (e *env) publish(slug, title, tags string) {
 		e.t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 201 {
+	if resp.StatusCode != 201 && resp.StatusCode != 200 {
 		e.t.Fatalf("publish %s: %d", slug, resp.StatusCode)
 	}
 }
@@ -225,6 +225,26 @@ func TestReview(t *testing.T) {
 	}
 	if _, body = e.get(c, "/details/rev"); !strings.Contains(body, `/review/rev`) {
 		t.Errorf("details lacks review link")
+	}
+}
+
+func TestCompareAndPrintLinks(t *testing.T) {
+	e := newEnv(t)
+	e.publish("cp", "Cmp", "")
+	e.publish("cp", "Cmp two", "")
+	c := newClient()
+	e.login(c)
+	_, body := e.get(c, "/details/cp")
+	for _, want := range []string{`/page/cp/?_pa=print`, `target="_blank"`, `action="/compare/cp"`, `<select name="a">`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("details lacks %q", want)
+		}
+	}
+	if resp, _ := e.get(c, "/compare/cp?a=1&b=x"); resp.StatusCode != 400 {
+		t.Errorf("bad compare: %d", resp.StatusCode)
+	}
+	if resp, _ := e.get(newClient(), "/compare/cp?a=1&b=2"); resp.StatusCode != 302 {
+		t.Errorf("no session: %d", resp.StatusCode)
 	}
 }
 

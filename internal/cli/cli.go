@@ -42,6 +42,8 @@ client commands:
   expire <slug> <7d|date|never>
   tag <slug> [--add x]... [--rm y]...
   open <slug>
+  compare <slug> <a> <b> [--open]
+  export <slug> [--version N]
   rm <slug>
   restore <slug>
   purge <slug>
@@ -129,6 +131,7 @@ func init() {
 		"expire": (*app).expire, "tag": (*app).tag, "open": (*app).open,
 		"rm": (*app).rm, "restore": (*app).restore, "purge": (*app).purge,
 		"stats": (*app).stats, "comments": (*app).comments,
+		"compare": (*app).compare, "export": (*app).export,
 	}
 }
 

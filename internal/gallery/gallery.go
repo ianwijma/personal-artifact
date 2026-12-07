@@ -51,6 +51,7 @@ func New(d Deps) *Gallery {
 		"rollback": func(n int64) string { return fmt.Sprintf(`{"to":%d}`, n) },
 		"modes":    func() []string { return []string{"private", "link", "password", "public"} },
 		"path":     url.PathEscape,
+		"previous": func(n int64) int64 { return max(n-1, 1) },
 		"deref": func(s *string) string {
 			if s == nil {
 				return ""
@@ -71,6 +72,7 @@ func (g *Gallery) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", g.guard(g.list))
 	mux.HandleFunc("GET /details/{slug}", g.guard(g.details))
 	mux.HandleFunc("GET /review/{slug}", g.guard(g.review))
+	mux.HandleFunc("GET /compare/{slug}", g.guard(g.compare))
 	mux.HandleFunc("GET /trash", g.guard(g.trash))
 	mux.HandleFunc("GET /tokens", g.guard(g.tokens))
 	return mux
