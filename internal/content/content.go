@@ -25,6 +25,9 @@ type Deps struct {
 	Now    func() time.Time
 	Auth   *auth.Auth
 
+	// Diff is the compare engine shared with the API (nil = own engine).
+	Diff *diff.Engine
+
 	// Stats counts page views (nil = off). *stats.Counter implements it.
 	Stats ViewCounter
 
@@ -72,7 +75,10 @@ func New(d Deps) *Server {
 		signer:         runtime.Signer{Key: d.Config.SecretKey, TTL: d.Config.PageTokenTTL},
 	}
 	s.sandboxCSP, s.sourcesCSP = PageCSP(d.Config)
-	s.diff = &diff.Engine{DB: d.DB, Blob: d.Blob, MaxBytes: d.Config.DiffMaxKB * 1024}
+	s.diff = d.Diff
+	if s.diff == nil {
+		s.diff = &diff.Engine{DB: d.DB, Blob: d.Blob, MaxBytes: d.Config.DiffMaxKB * 1024}
+	}
 
 	s.mux = http.NewServeMux()
 	s.mux.Handle(markdown.AssetPrefix, markdown.Handler())

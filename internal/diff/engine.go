@@ -68,7 +68,8 @@ type Engine struct {
 	items map[string]*list.Element
 }
 
-const cacheSize = 64
+// cacheSize: an entry can hold a marked file of up to MaxBytes (5 MB default).
+const cacheSize = 16
 
 type entry struct {
 	key string

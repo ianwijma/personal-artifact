@@ -31,6 +31,8 @@ type Deps struct {
 	Logger *slog.Logger
 	Now    func() time.Time
 	Auth   *auth.Auth
+	// Diff is the compare engine shared with the content server (nil = own engine).
+	Diff *diff.Engine
 	// BlobMu is shared with the sweeper: publish holds RLock from before blob
 	// writes until its DB tx commits; blob GC holds Lock.
 	BlobMu *sync.RWMutex
@@ -55,7 +57,10 @@ func New(d Deps) *API {
 	if d.BlobMu == nil {
 		d.BlobMu = &sync.RWMutex{}
 	}
-	return &API{deps: d, diff: &diff.Engine{DB: d.DB, Blob: d.Blob, MaxBytes: d.Config.DiffMaxKB * 1024}}
+	if d.Diff == nil {
+		d.Diff = &diff.Engine{DB: d.DB, Blob: d.Blob, MaxBytes: d.Config.DiffMaxKB * 1024}
+	}
+	return &API{deps: d, diff: d.Diff}
 }
 
 // Handler returns the handler for every /api/v1/ path (the full path is

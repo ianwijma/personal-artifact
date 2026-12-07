@@ -6,6 +6,7 @@ package diff
 import (
 	"bytes"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/sergi/go-diff/diffmatchpatch"
@@ -107,8 +108,12 @@ func skipped(n *html.Node) bool {
 	if n.Type != html.ElementNode {
 		return false
 	}
+	if n.Namespace != "" { // inline SVG / MathML: <ins>/<del> would not render
+		return true
+	}
 	switch n.DataAtom {
-	case atom.Script, atom.Style, atom.Template, atom.Noscript, atom.Head, atom.Title, atom.Textarea:
+	case atom.Script, atom.Style, atom.Template, atom.Noscript, atom.Head, atom.Title, atom.Textarea,
+		atom.Xmp, atom.Iframe, atom.Noembed, atom.Noframes, atom.Plaintext:
 		return true
 	}
 	return false
@@ -175,7 +180,7 @@ func wordDiff(a, b []string) []diffmatchpatch.Diff {
 	}
 	ea, eb := enc(a), enc(b)
 	dmp := diffmatchpatch.New()
-	dmp.DiffTimeout = 0
+	dmp.DiffTimeout = 2 * time.Second
 	return dmp.DiffMain(ea, eb, false)
 }
 

@@ -48,6 +48,8 @@
   // page styles do not leak in. Only on current-version paths.
   // Print view (?_pa=print): no reload bar, no comment UI.
   var printing = /[?&]_pa=print(&|$)/.test(location.search);
+  // Compare view (/page/<id>@a~b/): marks are not in version b, so no comments.
+  var comparing = /^\/page\/[^\/]*@\d+~\d+(\/|$)/.test(location.pathname);
 
   rt.features.push(function () {
     if (printing || !rt.current || !window.EventSource) return;
@@ -237,7 +239,7 @@
   // ?_pa=review or with the first valid pa:anchors message from the parent, so
   // it survives a link inside the frame that drops the query.
   rt.features.push(function () {
-    if (printing || window.parent === window) return;
+    if (printing || comparing || window.parent === window) return;
     var on = false;
     function enable() {
       if (on) return;
@@ -277,7 +279,7 @@
   // a panel (shadow DOM) listing all comments with reply and a form. Off = the
   // endpoint answers 403 and nothing is added to the page.
   rt.features.push(function () {
-    if (printing || window.parent !== window || !window.fetch) return;
+    if (printing || comparing || window.parent !== window || !window.fetch) return;
     var path = '/_pa/comments/' + encodeURIComponent(rt.page);
     rt.req(path).then(function (res) {
       return res.ok ? res.json() : null;

@@ -39,9 +39,11 @@ func TestMarks(t *testing.T) {
 		{"removed at the end", "<p>a</p><p>b</p>", "<p>a</p>",
 			`<p>a <del class="pa-del">b</del></p>`, 0, 1},
 		{"moved paragraph is remove plus add", "<p>alpha beta</p><p>gamma delta</p>", "<p>gamma delta</p><p>alpha beta</p>",
-			`<p><del class="pa-del">alpha beta</del> gamma delta</p><p><ins class="pa-add">alpha beta</ins></p>`, 2, 2},
+			`<p><ins class="pa-add">gamma delta</ins></p><p>alpha beta <del class="pa-del">gamma delta</del></p>`, 2, 2},
 		{"script and style text ignored", "<p>x</p><script>var a=1</script>", "<p>x</p><script>var a=2</script>",
 			`<p>x</p><script>var a=2</script>`, 0, 0},
+		{"svg text left as in b", `<p>a</p><svg><text>old</text></svg>`, `<p>a b</p><svg><text>new</text></svg>`,
+			`<p>a <ins class="pa-add">b</ins></p><svg><text>new</text></svg>`, 1, 0},
 		{"markup outside marks unchanged", `<div class="k"><b>bold</b> text</div>`, `<div class="k"><b>bold</b> more text</div>`,
 			`<div class="k"><b>bold</b> <ins class="pa-add">more</ins> text</div>`, 1, 0},
 	}

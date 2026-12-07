@@ -13,6 +13,24 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
+func TestSecretLinkKeepsPrint(t *testing.T) {
+	e := newEnv(t, nil)
+	p := e.seed("lnkp", db.ShareLink, map[string]string{"index.html": "<head></head>x"})
+	secret := auth.LinkSecret(secretKey, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch)
+	for q, want := range map[string]string{
+		"?_pa=print":        "/page/lnkp/?_pa=print",
+		"?_pa=review":       "/page/lnkp/",
+		"?_pa=print&x=1":    "/page/lnkp/?_pa=print",
+		"":                  "/page/lnkp/",
+		"?x=//evil.example": "/page/lnkp/",
+	} {
+		rec := e.get("/_pa/s/lnkp/" + secret + q)
+		if got := rec.Header().Get("Location"); rec.Code != 302 || got != want {
+			t.Errorf("%s: %d %q, want %q", q, rec.Code, got, want)
+		}
+	}
+}
+
 func TestExpiringShareLink(t *testing.T) {
 	e := newEnv(t, func(c *config.Config) { c.Runtime, c.PageTokenTTL = true, 24*time.Hour })
 	p := e.seed("lnk", db.ShareLink, map[string]string{"index.html": "<head></head>secret page"})

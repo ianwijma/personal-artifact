@@ -20,6 +20,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/content"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/diff"
 	"github.com/ianwijma/personal-artifact/internal/gallery"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
 	"github.com/ianwijma/personal-artifact/internal/server"
@@ -66,13 +67,14 @@ func runServe(args []string) error {
 	if cfg.LiveUpdate {
 		broker = runtime.NewBroker()
 	}
-	contentDeps := content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, Broker: broker}
+	diffEngine := &diff.Engine{DB: database, Blob: store, MaxBytes: cfg.DiffMaxKB * 1024}
+	contentDeps := content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, Broker: broker, Diff: diffEngine}
 	var counter *stats.Counter
 	if cfg.Stats {
 		counter = stats.New(database, logger, now)
 		contentDeps.Stats = counter
 	}
-	apiSrv := api.New(api.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, BlobMu: blobMu, Broker: broker})
+	apiSrv := api.New(api.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, BlobMu: blobMu, Broker: broker, Diff: diffEngine})
 	cs := content.New(contentDeps)
 	gal := gallery.New(gallery.Deps{Auth: authSvc, API: apiSrv.Handler(), Logger: logger})
 	sw := sweeper.New(sweeper.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, BlobMu: blobMu})
