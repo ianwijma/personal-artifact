@@ -18,6 +18,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
 // Deps are the API's dependencies.
@@ -31,6 +32,8 @@ type Deps struct {
 	// BlobMu is shared with the sweeper: publish holds RLock from before blob
 	// writes until its DB tx commits; blob GC holds Lock.
 	BlobMu *sync.RWMutex
+	// Broker gets an event on publish and rollback (nil = none).
+	Broker *runtime.Broker
 }
 
 // API serves /api/v1.

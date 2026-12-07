@@ -119,6 +119,7 @@ func (a *API) rollback(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.deps.Broker.Emit(p.ID, v.Number)
 	labels, err := a.tokenLabels(ctx)
 	if err != nil {
 		a.internal(w, err)

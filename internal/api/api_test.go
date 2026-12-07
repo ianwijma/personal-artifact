@@ -19,15 +19,17 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/config"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
 const publicURL = "https://pa.example"
 
 type env struct {
-	t     *testing.T
-	srv   *httptest.Server
-	db    *db.DB
-	token string
+	t      *testing.T
+	srv    *httptest.Server
+	db     *db.DB
+	token  string
+	broker *runtime.Broker
 }
 
 func newEnv(t *testing.T) *env {
@@ -40,7 +42,8 @@ func newEnv(t *testing.T) *env {
 	hash, _ := auth.HashPassword("pw")
 	cfg := config.Config{PublicURL: publicURL, SecretKey: bytes.Repeat([]byte("k"), 32), MaxUploadMB: 1, MaxFiles: 50}
 	a := &auth.Auth{DB: d, PublicURL: publicURL, OwnerPassHash: hash, SessionTTL: time.Hour, Dev: true}
-	h := New(Deps{Config: cfg, DB: d, Blob: blob.NewMem(), Auth: a}).Handler()
+	broker := runtime.NewBroker()
+	h := New(Deps{Config: cfg, DB: d, Blob: blob.NewMem(), Auth: a, Broker: broker}).Handler()
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", h)
 	mux.Handle("POST /login", a.LoginHandler())
@@ -50,7 +53,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, srv: srv, db: d, token: tok}
+	return &env{t: t, srv: srv, db: d, token: tok, broker: broker}
 }
 
 // do sends a request with the bearer token (or as owner when cookie is set).

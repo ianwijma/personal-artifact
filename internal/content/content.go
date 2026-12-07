@@ -26,6 +26,9 @@ type Deps struct {
 
 	// Stats counts page views (nil = off). *stats.Counter implements it.
 	Stats ViewCounter
+
+	// Broker feeds /_pa/live (nil = live update off).
+	Broker *runtime.Broker
 }
 
 // ViewCounter counts one view of a page (M4).
@@ -38,7 +41,8 @@ type Server struct {
 	deps Deps
 	mux  *http.ServeMux
 
-	signer runtime.Signer
+	signer    runtime.Signer
+	heartbeat time.Duration // SSE keep-alive; 0 = default
 
 	sandboxCSP string // empty = header not sent
 	sourcesCSP string // empty = header not sent
@@ -68,6 +72,7 @@ func New(d Deps) *Server {
 	s.mux = http.NewServeMux()
 	s.mux.Handle(markdown.AssetPrefix, markdown.Handler())
 	s.mux.Handle(runtime.AssetPath, runtime.AssetHandler())
+	s.mux.HandleFunc("/_pa/live/{id}", s.live)
 	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
 	s.mux.HandleFunc("/_pa/login/{id}", s.passwordLogin)
 	s.mux.HandleFunc("/page/", s.servePage)
