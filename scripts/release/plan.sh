@@ -8,8 +8,9 @@
 #   BUMP, RELEASE_TYPE, DRY_RUN  the workflow inputs
 #   IMAGE                        the image repository, e.g. ghcr.io/ianwijma/personal-artifacts
 #   DEFAULT_BRANCH               the repository's default branch
-#   GH_TOKEN                     for the gh CLI
-#   GITHUB_STEP_SUMMARY, GITHUB_REF_NAME  set by GitHub Actions
+#   GH_TOKEN                     for the gh CLI (the token needs contents: read)
+#   GITHUB_STEP_SUMMARY, GITHUB_REF_NAME, GITHUB_REPOSITORY, GITHUB_OUTPUT  set by GitHub Actions
+# Output: previous_stable (newest stable tag, when there is one).
 set -euo pipefail
 
 : "${VERSION:?}" "${TAG:?}" "${PRERELEASE:?}" "${BUMP:?}" "${RELEASE_TYPE:?}" "${DRY_RUN:?}"
@@ -42,16 +43,18 @@ last_stable="${last_stable:-none}"
 last_tag="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo none)"
 gh_release="$(release_tag "$TAG")"
 
-# --exit-code: 0 = the tag exists, 2 = it does not, anything else = the query failed.
-tag_status=0
-git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null || tag_status=$?
-if (( tag_status != 0 && tag_status != 2 )); then
-  echo "::error::Could not check the remote for the tag ${TAG} (git ls-remote exit ${tag_status})."
+# The repository is private and the checkout keeps no git credentials, so the remote lookups use
+# the API. 404 = the tag does not exist; any other failure stops the plan.
+tag_status=2
+if out="$(gh api "repos/${GITHUB_REPOSITORY:?}/git/ref/tags/${TAG}" --jq .ref 2>&1)"; then
+  tag_status=0
+elif [[ "$out" != *"HTTP 404"* ]]; then
+  echo "::error::Could not check the remote for the tag ${TAG}: ${out}"
   exit 1
 fi
 
 # The tip of the default branch on the remote.
-remote_head="$(git ls-remote --exit-code origin "refs/heads/${DEFAULT_BRANCH}" | cut -f1)"
+remote_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${DEFAULT_BRANCH}" --jq .object.sha)"
 head_sha="$(git rev-parse HEAD)"
 
 # Each check is a blocker: the run stops here and nothing is pushed or released.
@@ -78,6 +81,9 @@ if [[ "$PRERELEASE" == "true" ]]; then
 else
   latest_after="\`${TAG}\`"
   image_tags="\`${IMAGE}:${VERSION}\` and \`${IMAGE}:latest\`"
+fi
+if [[ -n "${GITHUB_OUTPUT:-}" && "$last_stable" != none ]]; then
+  echo "previous_stable=${last_stable}" >> "$GITHUB_OUTPUT"
 fi
 if [[ "$last_tag" == none ]]; then range=HEAD; else range="${last_tag}..HEAD"; fi
 

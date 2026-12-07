@@ -63,4 +63,5 @@ jobs:
       - uses: ./.github/actions/build-image
         with:
           sha: ${{ github.sha }}
+          platforms: linux/amd64 # the multi-arch build runs once, in the release's `images` job
           push: "false"

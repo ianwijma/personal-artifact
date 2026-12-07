@@ -89,8 +89,8 @@ gh workflow run release.yml -f version_bump=patch -f release_type=prerelease -f 
 | `dry_run` | `true`, `false` |
 
 - **Version naming:** no version file, the git tags are the version. The base is the latest stable tag (`v0.0.0` when none). `release` bumps it (`v1.2.3` + minor = `v1.3.0`). `prerelease` bumps it and adds `-rc.N`, one more than the highest rc of that version (`v1.3.0-rc.1`, then `v1.3.0-rc.2`). Prereleases are marked as such on GitHub and the image gets no `latest` tag.
-- **Dry run (the default):** works out the version and blockers (plan summary), runs the checks (gofmt, vet, tests, goreleaser config, Helm chart, image build), builds the image without pushing and builds the CLI archives with a goreleaser snapshot. It stops before the tag: nothing is tagged, pushed or released.
-- **Real run (`dry_run=false`):** after the checks, pushes the tag, then goreleaser publishes the archives, checksums and GitHub Release (generated notes), and the image goes to `ghcr.io/ianwijma/personal-artifacts:<version>` (linux/amd64, linux/arm64; also `latest` for stable). `pa version` shows the version and commit.
+- **Dry run (the default):** works out the version and blockers (plan summary), runs the checks (gofmt, vet, tests, goreleaser config, Helm chart, image build), builds the image (linux/amd64, not pushed) and builds the CLI archives with a goreleaser snapshot. It stops before the tag: nothing is tagged, pushed or released.
+- **Real run (`dry_run=false`):** after the checks, pushes the tag, then goreleaser publishes the archives, checksums and GitHub Release (generated notes; a stable release lists changes since the previous stable tag, not the last rc), and the image goes to `ghcr.io/ianwijma/personal-artifacts:<version>` (linux/amd64, linux/arm64; also `latest` for stable). `pa version` shows the version and commit.
 - **Blockers:** not run from `main`, `main` moved since the run started, tag or GitHub Release already exists, working tree not clean.
 - If a publish job fails, use "Re-run failed jobs": it builds the tag already pushed.
 - Test the version script locally: `node --test scripts/release/next-version.test.mjs`.

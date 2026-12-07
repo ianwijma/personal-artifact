@@ -13,8 +13,9 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #
 # 1. `plan` works out the new version and writes a summary of what is released now and what
 #    this run will release. It fails on blockers (e.g. the tag already exists). Then `checks`
-#    (the CI workflow), `image-check` (the image built, not pushed) and `snapshot` (goreleaser
-#    builds the CLI archives, nothing published) run side by side. Nothing is changed yet.
+#    (the CI workflow, which also builds the image for linux/amd64, not pushed) and `snapshot`
+#    (goreleaser builds the CLI archives, nothing published) run side by side. Nothing is
+#    changed yet.
 # 2. `version` waits until all of those are green, then pushes the `vX.Y.Z` (or
 #    `vX.Y.Z-rc.N`) tag. There is no approval step: untick "Dry run" only when you mean to
 #    release. Cancel the run while the checks are running to stop it.
@@ -77,10 +78,15 @@ jobs:
     runs-on: ubuntu-latest
     # Only the version and the blockers: the checks below start once this is green.
     timeout-minutes: 10
+    # The repository is private: the lookups in plan.sh use the API with this token (the
+    # checkout keeps no git credentials).
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.next.outputs.version }}
       tag: ${{ steps.next.outputs.tag }}
       prerelease: ${{ steps.next.outputs.prerelease }}
+      previous_stable: ${{ steps.summary.outputs.previous_stable }}
     steps:
       # Running a workflow already needs write access to the repository. This also limits
       # releases to the logins in the RELEASE_ACTORS repository variable (space- or
@@ -130,6 +136,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Summarize the release and check for blockers
+        id: summary
         env:
           GH_TOKEN: ${{ github.token }}
           BUMP: ${{ inputs.version_bump }}
@@ -149,24 +156,6 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
-
-  # Not pushed: this shows before anything is tagged that the image builds with this version.
-  # The `images` job builds it again from the tag, reusing these layers from the cache.
-  image-check:
-    name: Build image (not pushed)
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/build-image
-        with:
-          sha: ${{ github.sha }}
-          version: ${{ needs.plan.outputs.version }}
-          tags: ${{ needs.plan.outputs.version }}
-          push: "false"
 
   # Not published: goreleaser builds the CLI archives and checksums on the runner, so a broken
   # build or config shows before anything is tagged.
@@ -200,13 +189,10 @@ jobs:
   version:
     name: Tag ${{ needs.plan.outputs.tag }}
     # Every check must be green before anything is tagged. A dry run ends before this job.
-    needs: [plan, checks, image-check, snapshot]
+    needs: [plan, checks, snapshot]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The environment only limits this job to the default branch. It has no required
-    # reviewers, so the run does not wait; add reviewers to it to get an approval step.
-    environment: release
     permissions:
       contents: write
     steps:
@@ -251,13 +237,15 @@ jobs:
         with:
           go-version-file: go.mod
       # The release is marked a prerelease for a `-rc.N` version, and its notes are the ones
-      # GitHub generates (.goreleaser.yaml).
+      # GitHub generates (.goreleaser.yaml). A stable release compares against the previous
+      # stable tag (not the last rc); a prerelease keeps goreleaser's default (the previous tag).
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GORELEASER_PREVIOUS_TAG: ${{ needs.plan.outputs.prerelease != 'true' && needs.plan.outputs.previous_stable || '' }}
 
   images:
     name: Build image ${{ needs.plan.outputs.version }}

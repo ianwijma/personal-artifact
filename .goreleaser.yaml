@@ -24,6 +24,8 @@ checksum:
 # A `-rc.N` tag makes a prerelease; notes are the ones GitHub generates.
 release:
   prerelease: auto
+  # Re-running a failed `binaries` job uploads the archives again.
+  replace_existing_artifacts: true
 
 changelog:
   use: github-native
