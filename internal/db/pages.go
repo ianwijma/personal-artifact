@@ -43,22 +43,26 @@ type Page struct {
 	// M4
 	ShareExpiresAt *int64 // link mode only
 	ViewsTotal     int64
+
+	// M5
+	ViewerComments bool
 }
 
 const pageCols = `id, slug, title, current_version, share_mode, password_hash, share_epoch,
 	expires_at, idle_exempt, trashed_at, trash_reason, last_viewed_at, created_at, updated_at,
-	created_by_token, updated_by_token, share_expires_at, views_total`
+	created_by_token, updated_by_token, share_expires_at, views_total, viewer_comments`
 
 func scanPage(s interface{ Scan(...any) error }) (Page, error) {
 	var p Page
 	var expires, trashed, viewed, cby, uby, shareExp sql.NullInt64
 	var reason sql.NullString
-	var idle int
+	var idle, vc int
 	if err := s.Scan(&p.ID, &p.Slug, &p.Title, &p.CurrentVersion, &p.ShareMode, &p.PasswordHash,
 		&p.ShareEpoch, &expires, &idle, &trashed, &reason, &viewed, &p.CreatedAt, &p.UpdatedAt,
-		&cby, &uby, &shareExp, &p.ViewsTotal); err != nil {
+		&cby, &uby, &shareExp, &p.ViewsTotal, &vc); err != nil {
 		return Page{}, err
 	}
+	p.ViewerComments = vc != 0
 	p.ShareExpiresAt = nullInt(shareExp)
 	p.ExpiresAt, p.TrashedAt, p.LastViewedAt = nullInt(expires), nullInt(trashed), nullInt(viewed)
 	p.CreatedByToken, p.UpdatedByToken = nullInt(cby), nullInt(uby)
@@ -159,6 +163,8 @@ type PagePatch struct {
 
 	ShareExpiresAt      *int64
 	ClearShareExpiresAt bool
+
+	ViewerComments *bool
 }
 
 // UpdatePage applies the patch and bumps updated_at.
@@ -200,6 +206,13 @@ func (d *DB) UpdatePage(ctx context.Context, id int64, p PagePatch) error {
 			v = 1
 		}
 		add("idle_exempt", v)
+	}
+	if p.ViewerComments != nil {
+		v := 0
+		if *p.ViewerComments {
+			v = 1
+		}
+		add("viewer_comments", v)
 	}
 	if p.UpdatedByToken != nil {
 		add("updated_by_token", *p.UpdatedByToken)
