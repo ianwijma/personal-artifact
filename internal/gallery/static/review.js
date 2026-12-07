@@ -146,7 +146,10 @@
   // Only the runtime inside our own iframe may talk to us.
   window.addEventListener('message', function (e) {
     if (e.source !== frame.contentWindow || !e.data) return;
-    if (e.data.type === 'pa:select' && validAnchor(e.data.anchor)) {
+    if (e.data.type === 'pa:navigate' && typeof e.data.href === 'string' && /^\/page\/[^\/]/.test(e.data.href)) {
+      var href = e.data.href.replace(/[?&]_pa=[^&]*/, '');
+      frame.src = href + (href.indexOf('?') < 0 ? '?' : '&') + '_pa=review';
+    } else if (e.data.type === 'pa:select' && validAnchor(e.data.anchor)) {
       pending = e.data.anchor;
       setReply(null);
       bodyEl.focus();

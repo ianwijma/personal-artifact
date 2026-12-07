@@ -242,6 +242,14 @@
     function enable() {
       if (on) return;
       on = true;
+      // The sandboxed frame has no cookie on its own navigations: ask the parent to load the link.
+      document.addEventListener('click', function (e) {
+        var a = e.target && e.target.closest && e.target.closest('a[href]');
+        if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey ||
+            (a.target && a.target !== '_self') || a.origin !== location.origin || a.pathname.indexOf('/page/') !== 0) return;
+        e.preventDefault();
+        window.parent.postMessage({ type: 'pa:navigate', href: a.pathname + a.search }, rt.origin);
+      });
       selectionButton(function (anchor) {
         window.parent.postMessage({ type: 'pa:select', anchor: anchor }, rt.origin);
       });
