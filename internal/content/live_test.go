@@ -33,7 +33,8 @@ func TestLiveStream(t *testing.T) {
 	defer ts.Close()
 
 	// Bad or missing token, wrong page: 401.
-	for _, u := range []string{"/_pa/live/pub", "/_pa/live/pub?t=junk", "/_pa/live/other?t=" + tok} {
+	pathTok := e.mint(p, runtime.ViaOwner) // a path token is no page token
+	for _, u := range []string{"/_pa/live/pub", "/_pa/live/pub?t=junk", "/_pa/live/other?t=" + tok, "/_pa/live/pub?t=" + pathTok} {
 		resp, err := http.Get(ts.URL + u)
 		if err != nil {
 			t.Fatal(err)

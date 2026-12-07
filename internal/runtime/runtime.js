@@ -304,8 +304,8 @@
         var a = e.target && e.target.closest && e.target.closest('a[href]');
         if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey ||
             (a.target && a.target !== '_self') || a.pathname.indexOf('/embed/') !== 0) return;
-        // A tokenized link carries its own authorisation: the frame can follow it itself.
-        if (a.pathname.indexOf('/embed/~') === 0) return;
+        // Tokenized links too: only a navigation started by the shell carries the owner cookie
+        // (the shell accepts only this page's own paths; otherwise the frame follows the link itself).
         // The sandbox gives location.origin the value "null": compare with the configured origin.
         if (a.origin !== rt.origin) return;
         // Same document, only the hash differs: let the browser jump in the page.

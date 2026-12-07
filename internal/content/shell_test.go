@@ -67,7 +67,7 @@ func TestShellFrameAndHeaders(t *testing.T) {
 
 	for path, want := range map[string]string{
 		"/page/x?v=1":            `src="/embed/x@1/"`,
-		"/page/x?v=zzz":          `src="/embed/x/"`,
+		"/page/x?v=zzz":          `src="/embed/x/?v=zzz"`,
 		"/page/x@1":              `src="/embed/x@1/"`,
 		"/page/x@1~2":            `src="/embed/x@1~2/"`,
 		"/page/x/about.html":     `src="/embed/x/about.html"`,

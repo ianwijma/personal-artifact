@@ -58,6 +58,17 @@ func parseShellTemplate() *template.Template {
 	return template.Must(template.ParseFS(shellFS, "shell/shell.html"))
 }
 
+// withoutParam drops every `name=...` pair from a raw query string.
+func withoutParam(raw, name string) string {
+	var keep []string
+	for _, kv := range strings.Split(raw, "&") {
+		if k, _, _ := strings.Cut(kv, "="); k != name && kv != "" {
+			keep = append(keep, kv)
+		}
+	}
+	return strings.Join(keep, "&")
+}
+
 // serveShell handles /page/ (framed) and /full/ (full page): the app shell
 // around an /embed/ iframe. Same access matrix as /embed/; nothing about the
 // page is written before that check passes.
@@ -100,12 +111,17 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request) {
 	}
 
 	frameSeg, tail := seg, seg
+	frameQuery := r.URL.RawQuery
 	if !strings.Contains(seg, "@") {
 		if n, err := strconv.ParseInt(q.Get("v"), 10, 64); err == nil && n >= 1 {
 			ver = n
 			frameSeg = slug + "@" + strconv.FormatInt(n, 10)
 			tail += "?v=" + strconv.FormatInt(n, 10)
+			frameQuery = withoutParam(frameQuery, "v")
 		}
+	}
+	if frameQuery != "" {
+		frameQuery = "?" + frameQuery
 	}
 
 	shown := p.CurrentVersion
@@ -121,7 +137,7 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request) {
 
 	d := shellData{
 		Full: full, Slug: p.Slug, Title: p.Title, VersionLabel: label, Version: shown, Compare: cmp > 0,
-		FrameSrc:     "/embed/" + frameSeg + "/" + esub,
+		FrameSrc:     "/embed/" + frameSeg + "/" + esub + frameQuery,
 		EmbedURL:     strings.TrimRight(s.deps.Config.PublicURL, "/") + "/embed/" + frameSeg + "/",
 		PrintURL:     "/embed/" + frameSeg + "/?_pa=print",
 		Owner:        owner,
@@ -136,20 +152,13 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Config.PageSandbox {
 		d.Sandbox = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
 	}
-	kind := viewerKind(p.ShareMode)
-	if owner {
-		kind = runtime.KindOwner
+	if !owner && p.ViewerComments {
+		d.Token = s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: shown, Epoch: p.ShareEpoch, Kind: viewerKind(p.ShareMode)}, s.deps.Now())
 	}
-	if !owner && p.ViewerComments || p.ShareMode != db.SharePublic {
-		tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: shown, Epoch: p.ShareEpoch, Kind: kind}, s.deps.Now())
-		if !owner && p.ViewerComments {
-			d.Token = tok
-		}
-		if p.ShareMode != db.SharePublic {
-			// The sandboxed frame sends no cookie: its path carries the token.
-			d.FrameToken = tok
-			d.FrameSrc = "/embed/~" + tok + "/" + frameSeg + "/" + esub
-		}
+	if p.ShareMode != db.SharePublic {
+		// The sandboxed frame sends no cookie: its path carries a path token.
+		d.FrameToken = s.mintPathToken(p, owner)
+		d.FrameSrc = "/embed/~" + d.FrameToken + "/" + frameSeg + "/" + esub + frameQuery
 	}
 
 	var buf bytes.Buffer

@@ -171,7 +171,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	if !tokenized && p.ShareMode != db.SharePublic && runtime.IsHTML(vf.ContentType) {
 		// A sandboxed document sends no cookie on its subresource requests:
 		// hand the page a tokenized path so they carry the token instead.
-		tok := s.signer.Mint(runtime.Claims{PageID: p.ID, Created: p.CreatedAt, Version: vnum, Epoch: p.ShareEpoch, Kind: kind}, s.deps.Now())
+		tok := s.mintPathToken(p, owner)
 		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("Vary", "Cookie")
 		redirect(w, r, "/embed/~"+tok+"/"+strings.TrimPrefix(r.URL.EscapedPath(), "/embed/"), http.StatusFound)
@@ -186,7 +186,8 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	case public:
 		h.Set("Cache-Control", "public, no-cache")
 	}
-	if !public && !tokenized {
+	if !public {
+		// Tokenized HTML too: the injected page token's kind depends on the owner cookie.
 		h.Set("Vary", "Cookie")
 	}
 	s.serveFile(w, r, p, vf, status, view{
@@ -195,15 +196,33 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// checkToken authorises a tokenized /embed/ request by its token alone
-// (cookies are ignored): signature, expiry, page, share_epoch, trash and link
-// expiry, and the page's current mode must still allow the token's viewer kind.
-// On failure a document navigation is sent to the clean URL (which runs the
-// cookie check and mints a new token); anything else gets 403.
+// checkToken authorises a tokenized /embed/ request by its path token alone
+// (grant cookies are ignored): signature, expiry, page, share_epoch, trash and
+// link expiry, and the page's current share settings must still allow the way
+// in the token was minted for. The returned kind is the page token kind for the
+// injected runtime tag: owner only if this very request carries the owner
+// session cookie, else link or password as proven, else public (never owner).
+// On failure a frame navigation gets a small 401 page (a login page cannot
+// render in a frame), a document navigation is sent to the clean URL (which
+// runs the cookie check and mints a new token); anything else gets 403.
 func (s *Server) checkToken(w http.ResponseWriter, r *http.Request, tok, slug string) (p db.Page, kind string, ok bool) {
-	c, p, err := s.signer.Verify(r.Context(), s.deps.DB, tok, s.deps.Now())
-	if err == nil && p.Slug == slug && tokenKindAllowed(p.ShareMode, c.Kind) {
-		return p, c.Kind, true
+	c, p, err := s.signer.VerifyPath(r.Context(), s.deps.DB, tok, s.deps.Now())
+	if err == nil && p.Slug == slug {
+		switch {
+		case s.deps.Auth.OwnerFromRequest(r):
+			kind = runtime.KindOwner
+		case c.Via == runtime.ViaLink:
+			kind = runtime.KindLink
+		case c.Via == runtime.ViaPassword:
+			kind = runtime.KindPassword
+		default:
+			kind = runtime.KindPublic
+		}
+		return p, kind, true
+	}
+	if isFrameRequest(r) {
+		expired(w)
+		return db.Page{}, "", false
 	}
 	if isDocumentRequest(r) {
 		redirect(w, r, "/embed/"+strings.TrimPrefix(r.URL.EscapedPath(), "/embed/~"+tok+"/"), http.StatusFound)
@@ -213,18 +232,34 @@ func (s *Server) checkToken(w http.ResponseWriter, r *http.Request, tok, slug st
 	return db.Page{}, "", false
 }
 
-func tokenKindAllowed(mode, kind string) bool {
-	switch kind {
-	case runtime.KindOwner:
-		return true
-	case runtime.KindLink:
-		return mode == db.ShareLink
-	case runtime.KindPassword:
-		return mode == db.SharePassword
-	case runtime.KindPublic:
-		return mode == db.SharePublic
+// mintPathToken signs the path token a sandboxed document's file requests carry.
+func (s *Server) mintPathToken(p db.Page, owner bool) string {
+	via := runtime.ViaOwner
+	if !owner {
+		switch p.ShareMode {
+		case db.ShareLink:
+			via = runtime.ViaLink
+		case db.SharePassword:
+			via = runtime.ViaPassword
+		}
 	}
-	return false
+	return s.signer.MintPath(runtime.PathClaims{PageID: p.ID, Created: p.CreatedAt, Epoch: p.ShareEpoch, Via: via}, s.deps.Now())
+}
+
+// isFrameRequest reports whether the browser is navigating a frame.
+func isFrameRequest(r *http.Request) bool {
+	d := r.Header.Get("Sec-Fetch-Dest")
+	return d == "iframe" || d == "frame"
+}
+
+// expired answers a frame whose access cannot be proven. It is the same
+// response for unknown, private, trashed and expired pages.
+func expired(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusUnauthorized)
+	_, _ = io.WriteString(w, "<!doctype html><meta charset=\"utf-8\"><title>Expired</title><p>This view has expired. Reload the page.</p>")
 }
 
 // isDocumentRequest reports whether the browser is navigating to a document
@@ -275,14 +310,24 @@ func (s *Server) checkAccess(w http.ResponseWriter, r *http.Request, slug string
 		return p, owner, true
 	}
 	if missing || dead {
-		redirect(w, r, loginURL(slug), http.StatusFound)
+		deny(w, r, loginURL(slug))
 		return p, owner, false
 	}
 	if to := s.denyRedirect(r, p, now); to != "" {
-		redirect(w, r, to, http.StatusFound)
+		deny(w, r, to)
 		return p, owner, false
 	}
 	return p, owner, true
+}
+
+// deny sends a non-owner without access to the login page, or, when a frame is
+// navigating (a login page cannot render there), the small expired page.
+func deny(w http.ResponseWriter, r *http.Request, to string) {
+	if isFrameRequest(r) {
+		expired(w)
+		return
+	}
+	redirect(w, r, to, http.StatusFound)
 }
 
 // view describes what an /embed/ request resolved to, for the runtime tag.

@@ -22,7 +22,7 @@ import (
 )
 
 // Version names the embedded runtime file; bump it when runtime.js changes.
-const Version = "11"
+const Version = "12"
 
 // AssetPath is where the runtime JS is served.
 const AssetPath = "/_pa/assets/runtime-" + Version + ".js"
@@ -160,10 +160,91 @@ type Signer struct {
 
 var b64 = base64.RawURLEncoding
 
-func (s Signer) mac(payload string) []byte {
+func (s Signer) mac(payload string) []byte { return s.macFor("pa-page-token|", payload) }
+
+func (s Signer) macFor(domain, payload string) []byte {
 	m := hmac.New(sha256.New, s.Key)
-	m.Write([]byte("pa-page-token|" + payload))
+	m.Write([]byte(domain + payload))
 	return m.Sum(nil)
+}
+
+// --- path token ---
+
+// PathClaims are the signed fields of a path token: the token in
+// /embed/~<token>/<id>/... that lets a sandboxed document load its own files.
+// It has its own MAC domain, so it never verifies as a page token and a page
+// token never verifies as a path token. It authorises reading that page's
+// content files and nothing else; Via only says how access was proven so the
+// page's current share settings can be re-checked.
+type PathClaims struct {
+	PageID  int64  `json:"p"`
+	Created int64  `json:"c"`
+	Epoch   int64  `json:"e"`
+	Via     string `json:"a"` // ViaOwner, ViaLink or ViaPassword
+	Exp     int64  `json:"x"`
+}
+
+// How access to a page was proven (PathClaims.Via).
+const (
+	ViaOwner    = "owner"
+	ViaLink     = "link"
+	ViaPassword = "password"
+)
+
+const pathDomain = "pa-path-token|"
+
+// MintPath signs path claims for now+TTL. Call it only after the access check passed.
+func (s Signer) MintPath(c PathClaims, now time.Time) string {
+	c.Exp = now.Add(s.TTL).Unix()
+	raw, _ := json.Marshal(c)
+	p := b64.EncodeToString(raw)
+	return p + "." + b64.EncodeToString(s.macFor(pathDomain, p))
+}
+
+// VerifyPath checks a path token's signature and expiry, then the page: same
+// created_at and share_epoch, not trashed or expired, and the page's current
+// share mode must still allow the way in (owner always; link needs link mode
+// and an unexpired share link; password needs password mode).
+func (s Signer) VerifyPath(ctx context.Context, pages PageGetter, token string, now time.Time) (PathClaims, db.Page, error) {
+	p, sig, ok := strings.Cut(token, ".")
+	if !ok {
+		return PathClaims{}, db.Page{}, ErrBadToken
+	}
+	got, err := b64.DecodeString(sig)
+	if err != nil || !hmac.Equal(got, s.macFor(pathDomain, p)) {
+		return PathClaims{}, db.Page{}, ErrBadToken
+	}
+	raw, err := b64.DecodeString(p)
+	var c PathClaims
+	if err != nil || json.Unmarshal(raw, &c) != nil {
+		return PathClaims{}, db.Page{}, ErrBadToken
+	}
+	if c.Exp <= now.Unix() {
+		return PathClaims{}, db.Page{}, ErrTokenExpired
+	}
+	pg, err := pages.GetPageByID(ctx, c.PageID)
+	if err != nil {
+		return PathClaims{}, db.Page{}, ErrBadToken
+	}
+	t := now.Unix()
+	if pg.ShareEpoch != c.Epoch || pg.CreatedAt != c.Created || pg.TrashedAt != nil ||
+		(pg.ExpiresAt != nil && *pg.ExpiresAt <= t) {
+		return PathClaims{}, db.Page{}, ErrBadToken
+	}
+	switch c.Via {
+	case ViaOwner:
+	case ViaLink:
+		if pg.ShareMode != db.ShareLink || (pg.ShareExpiresAt != nil && *pg.ShareExpiresAt <= t) {
+			return PathClaims{}, db.Page{}, ErrBadToken
+		}
+	case ViaPassword:
+		if pg.ShareMode != db.SharePassword {
+			return PathClaims{}, db.Page{}, ErrBadToken
+		}
+	default:
+		return PathClaims{}, db.Page{}, ErrBadToken
+	}
+	return c, pg, nil
 }
 
 // Mint signs claims for now+TTL. Call it only after the access check passed.
