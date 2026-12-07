@@ -1,0 +1,14 @@
+{{- if .Values.tls.createCertificate }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "pa.name" . }}
+  labels:
+    {{- include "pa.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.tls.secretName }}
+  dnsNames:
+    - {{ .Values.host }}
+  issuerRef:
+    {{- toYaml .Values.tls.issuerRef | nindent 4 }}
+{{- end }}
