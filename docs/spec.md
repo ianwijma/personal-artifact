@@ -572,8 +572,8 @@ Compare (D21, Confluence-style):
 
 Print export (D22):
 - `?_pa=print` on any `/embed/` URL (also `@n`); print link = `/embed/<id>/?_pa=print`. On a shell URL it redirects (301) to the `/embed/` form: server injects `/_pa/assets/print-<ver>.js|css` (independent of `PA_RUNTIME`), no reload bar, no comment UI.
-- Print CSS: sane margins, `print-color-adjust: exact`, avoid breaks inside `pre`, `table`, `img`, `figure`; Markdown template gets the same rules.
-- Script waits for `load`, `document.fonts.ready` and Mermaid rendering, then calls `window.print()` once (allowed by `allow-modals` in the locked frame). User picks "Save as PDF" in the browser dialog.
+- Print CSS: sane margins, `print-color-adjust: exact`, avoid breaks inside `pre`, `img`, `figure` (not `table`/`tr`: a row taller than a page would leave page 1 blank), animations and transitions off so content shows in its final state, `html`/`body` not height-clipped; Markdown template gets the same rules.
+- Script waits for `load`, `document.fonts.ready` and Mermaid rendering, then settles (all images decoded with a 3 s limit each, DOM quiet for 300 ms, two animation frames, 500 ms pause, whole wait capped at 8 s), swaps `<marquee>` for static blocks, then calls `window.print()` once (allowed by `allow-modals` in the locked frame). User picks "Save as PDF" in the browser dialog.
 - Gallery details: "Print / save as PDF" button opens the print view in a new tab. `pa export` opens the same URL.
 
 ## 20. Page data store (M7)

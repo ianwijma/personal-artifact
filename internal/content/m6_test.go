@@ -110,6 +110,15 @@ func TestPrintView(t *testing.T) {
 	if strings.Count(js, "window.print()") != 1 || !strings.Contains(js, "document.fonts") || !strings.Contains(js, "mermaid") {
 		t.Error("print.js does not wait for fonts and mermaid, or prints more than once")
 	}
+	for _, want := range []string{"document.images", "MutationObserver", "requestAnimationFrame", "HARD_CAP", "marquee"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("print.js settle wait is missing %q", want)
+		}
+	}
+	css := string(runtime.PrintCSS())
+	if !strings.Contains(css, "animation: none") || strings.Contains(css, "table, ") || strings.Contains(css, "tr {") {
+		t.Error("print.css must neutralise animations and must not forbid breaks inside tables or rows")
+	}
 	if !strings.Contains(string(runtime.JS()), "_pa=print") {
 		t.Error("runtime.js has no print mode check")
 	}

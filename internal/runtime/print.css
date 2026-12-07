@@ -3,9 +3,17 @@ html, body, * {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
-pre, table, img, figure, blockquote, svg { break-inside: avoid; page-break-inside: avoid; }
-tr { break-inside: avoid; }
+/* Tables and rows may break across pages: an unbreakable row taller than a page (layout tables) is pushed
+   whole to the next page and leaves the first page blank. */
+pre, img, figure, blockquote, svg { break-inside: avoid; page-break-inside: avoid; }
 h1, h2, h3, h4, h5, h6 { break-after: avoid; page-break-after: avoid; }
 img, svg { max-width: 100%; height: auto; }
 pre { white-space: pre-wrap; word-wrap: break-word; }
 [data-pa-bar], [data-pa-host] { display: none !important; }
+/* Show the final state, not frame 0 of an animation (fade-ins, slide-ins, blink). */
+*, *::before, *::after {
+  animation: none !important;
+  transition: none !important;
+}
+/* Fixed-height pages must not clip what prints. */
+html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; }
