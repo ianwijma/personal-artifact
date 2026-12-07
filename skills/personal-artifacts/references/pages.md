@@ -1,11 +1,11 @@
 # Page rules
 
-Pages are served at `<server>/page/<slug>/` (version n: `/page/<slug>@<n>/`).
+Three addresses, same access rules: `<server>/page/<slug>` (framed view with an app bar; the link to share, `?v=n` for version n), `/full/<slug>` (full page), `/embed/<slug>/` (bare content, version n: `/embed/<slug>@<n>/`).
 
 ## Files and paths
 
 - Entry: `index.html`, else the single HTML file, else `index.md`.
-- Use relative paths for every asset: `src="app.js"`, `href="css/site.css"`. Root-absolute (`/app.js`) breaks, because the page lives under `/page/<slug>/`. The server returns a warning for these.
+- Use relative paths for every asset: `src="app.js"`, `href="css/site.css"`. They resolve against `/embed/<slug>/`. Root-absolute (`/app.js`) does not work, because the page lives under `/embed/<slug>/`. The server returns a warning for these.
 - `dir/` serves `dir/index.html`. `x` serves `x.html` if present. `404.html` in the archive is used for misses.
 - Markdown files are rendered to HTML (GFM, tables, task lists, footnotes, code highlighting, front matter `title`/`tags`). ` ```mermaid ` blocks work with no extra setup.
 - No `_headers` or `_redirects` files.

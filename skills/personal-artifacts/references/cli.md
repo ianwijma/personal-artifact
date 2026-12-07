@@ -29,7 +29,7 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 | `pa stats <slug> [--days 30]` | view counts (HTML page loads, owner visits included; uniques are approximate) | `{total, views_7d, views_30d, days:[{day, views, uniques}]}` |
 | `pa expire <slug> <7d\|date\|never>` | set or clear expiry | `Page` |
 | `pa tag <slug> [--add x]... [--rm y]...` | edit tags | `Page` |
-| `pa open <slug>` | open in browser (prints URL if no browser) | `{url}` |
+| `pa open <slug> [-v N]` | open `/page/<slug>` (`?v=N`) in browser (prints URL if no browser) | `{url}` |
 | `pa compare <slug> <a> <b> [--open]` | compare two versions: text changes of b since a (added green, removed red); `--open` opens the view in the browser | `{url, added_words, removed_words, files:[{path, status: added\|removed\|changed\|same, added_words, removed_words}]}` |
 | `pa export <slug> [--version N]` | open the print view in the browser; the user picks "Save as PDF" in the print dialog. No file is written | `{url}` |
 | `pa data <slug> list [--prefix p]` / `get <key>` | read the page data store (see `runtime.md`) | `{items:[{key, value, updated_at}]}` / `{key, value, updated_at}` |
@@ -50,7 +50,7 @@ Server-side only: `pa serve`, `pa admin token create --label L`, `pa admin hash-
 
 Publish result / `Page` core fields:
 `slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, share_expires_at?, expires_at, trashed_at, tags, account, updated_at, views_30d, views_total, last_viewed_at, warnings?`.
-`url` is `<server>/page/<slug>/`. `created:false` means no new version (exit 0); a change of only title, tags or expiry still updates the page.
+`url` is `<server>/page/<slug>` (framed view; bare content is `/embed/<slug>/`). `created:false` means no new version (exit 0); a change of only title, tags or expiry still updates the page.
 
 Share modes: `private` (owner only), `link` (secret URL), `password`, `public`.
 `--share` on publish takes one of these; `password` needs `--password-stdin`.
