@@ -46,7 +46,7 @@ func newEnv(t *testing.T) *env {
 	}
 	cfg := config.Config{
 		PublicURL: publicURL, SecretKey: bytes.Repeat([]byte("k"), 32), OwnerPassHash: hash,
-		SessionTTL: time.Hour, MaxUploadMB: 1, MaxFiles: 50, Dev: true,
+		SessionTTL: time.Hour, MaxUploadMB: 1, MaxFiles: 50, Dev: true, DataMaxValKB: 64, DataMaxKBPage: 1024,
 	}
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	a := auth.New(d, cfg)
@@ -278,6 +278,16 @@ func TestDetailsTrashRestore(t *testing.T) {
 	}
 	if _, body = e.get(c, "/?sort=views"); !strings.Contains(body, "<th>Views</th>") {
 		t.Errorf("views column missing: %q", body)
+	}
+
+	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "No data stored") {
+		t.Errorf("data panel missing")
+	}
+	if code := e.act(c, "PUT", "/api/v1/pages/alpha-page/data/k1", `{"x":1}`); code != 200 {
+		t.Fatalf("put data: %d", code)
+	}
+	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "<code>k1</code>") || !strings.Contains(body, "Clear all") {
+		t.Errorf("data panel does not list the key: %q", body)
 	}
 
 	if code := e.act(c, "DELETE", "/api/v1/pages/alpha-page", ""); code != 200 {

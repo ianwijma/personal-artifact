@@ -89,6 +89,26 @@ to
 {{end}}
 </section>
 
+<section>
+<h2>Data</h2>
+{{if .Data}}
+<table>
+<thead><tr><th>Key</th><th>Value</th><th>Updated</th><th></th></tr></thead>
+<tbody>
+{{range .Data}}
+<tr>
+<td><code>{{.Key}}</code></td>
+<td><code>{{printf "%s" .Value}}</code></td>
+<td>{{short .UpdatedAt}}</td>
+<td><button type="button" data-api="{{$api}}/data/{{path .Key}}" data-method="DELETE" data-confirm="Delete key {{.Key}}?">Delete</button></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+<button type="button" data-api="{{$api}}/data" data-method="DELETE" data-confirm="Delete all data of {{$p.Slug}}?">Clear all</button>
+{{else}}<p>No data stored by the page.</p>{{end}}
+</section>
+
 {{if not $p.TrashedAt}}
 <section>
 <h2>Danger</h2>
