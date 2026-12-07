@@ -21,4 +21,11 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# Image push is left out; build and push the image separately (see Dockerfile).
+# A `-rc.N` tag makes a prerelease; notes are the ones GitHub generates.
+release:
+  prerelease: auto
+
+changelog:
+  use: github-native
+
+# Image push is left out; the Release workflow builds and pushes the image (see Dockerfile).

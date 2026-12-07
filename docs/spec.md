@@ -451,7 +451,7 @@ Values: `image.repository/tag`, `host`, `ingress.className` (`traefik` on k3s), 
 - Upload size: note in values that Traefik has no body limit by default; nginx needs `proxy-body-size`.
 - No cluster changes are made by build tasks; chart is only linted and templated.
 
-Releases (D13): `.goreleaser.yaml` (CLI archives + checksums, image push optional) and a GitHub Actions workflow on tag `v*`.
+Releases (D13): `.goreleaser.yaml` (CLI archives + checksums, GitHub Release; no image push) and one manually started GitHub Actions workflow, `release.yml` (`workflow_dispatch`: `version_bump`, `release_type`, `dry_run`). The version comes from git tags only (`scripts/release/next-version.mjs`; prereleases are `X.Y.Z-rc.N`). Flow: `plan` (version, blockers, summary), `checks` (reusable `ci.yml`), unpushed image build and goreleaser snapshot, `version` (push the tag), then `binaries` (goreleaser) and `images` (multi-arch to `ghcr.io/ianwijma/personal-artifacts`, `latest` for stable only). A dry run stops before the tag. See README "Releases".
 
 ---
 
