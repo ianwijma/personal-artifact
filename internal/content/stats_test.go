@@ -18,12 +18,12 @@ func TestViewCounting(t *testing.T) {
 		"index.html": "<head></head>", "app.js": "var a=1;",
 	})
 
-	e.get("/page/pub/")             // counts
-	e.get("/page/pub/", e.owner)    // owner visits count (D25)
-	e.get("/page/pub/app.js")       // asset: no
-	e.do("HEAD", "/page/pub/")      // HEAD: no
-	e.get("/page/pub/missing.html") // 404: no
-	e.get("/page/pub@1/")           // version path HTML counts
+	e.get("/embed/pub/")             // counts
+	e.get("/embed/pub/", e.owner)    // owner visits count (D25)
+	e.get("/embed/pub/app.js")       // asset: no
+	e.do("HEAD", "/embed/pub/")      // HEAD: no
+	e.get("/embed/pub/missing.html") // 404: no
+	e.get("/embed/pub@1/")           // version path HTML counts
 	if err := counter.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}

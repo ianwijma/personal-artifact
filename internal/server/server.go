@@ -18,7 +18,7 @@ type Deps struct {
 	Logger *slog.Logger
 
 	API     http.Handler // /api/v1/
-	Content http.Handler // /page/ and /_pa/
+	Content http.Handler // /page/, /full/, /embed/ and /_pa/
 	Gallery http.Handler // everything else; nil = 404 (M3 adds the gallery)
 
 	// Owner login/logout (auth package). Mounted only when non-nil.
@@ -27,7 +27,7 @@ type Deps struct {
 	Logout    http.Handler // POST /logout
 }
 
-// galleryHeaders are set on every response outside /page/ and /_pa/ (spec section 8).
+// galleryHeaders are set on every response outside /embed/ and /_pa/ (spec section 8).
 var galleryHeaders = map[string]string{
 	"Strict-Transport-Security": "max-age=31536000",
 	"X-Frame-Options":           "DENY",
@@ -39,7 +39,7 @@ var galleryHeaders = map[string]string{
 func galleryHeaderMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if !strings.HasPrefix(p, "/page/") && !strings.HasPrefix(p, "/_pa/") {
+		if !strings.HasPrefix(p, "/embed/") && !strings.HasPrefix(p, "/_pa/") {
 			h := w.Header()
 			for k, v := range galleryHeaders {
 				h.Set(k, v)
@@ -82,6 +82,8 @@ func New(d Deps) http.Handler {
 	}
 	if d.Content != nil {
 		mux.Handle("/page/", d.Content)
+		mux.Handle("/full/", d.Content)
+		mux.Handle("/embed/", d.Content)
 		mux.Handle("/_pa/", d.Content)
 	}
 	// Slots for the auth coder's handlers.
@@ -124,6 +126,18 @@ func (w *statusWriter) Flush() {
 	}
 }
 
+// redactPath hides the page token of a tokenized path (/embed/~<token>/...).
+func redactPath(p string) string {
+	const pre = "/embed/~"
+	if !strings.HasPrefix(p, pre) {
+		return p
+	}
+	if i := strings.IndexByte(p[len(pre):], '/'); i >= 0 {
+		return pre + "REDACTED" + p[len(pre)+i:]
+	}
+	return pre + "REDACTED"
+}
+
 func logRequests(l *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -131,7 +145,7 @@ func logRequests(l *slog.Logger, next http.Handler) http.Handler {
 		next.ServeHTTP(sw, r)
 		l.Info("request",
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", redactPath(r.URL.Path),
 			"status", sw.status,
 			"ms", time.Since(start).Milliseconds(),
 		)

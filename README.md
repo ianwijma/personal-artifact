@@ -43,7 +43,7 @@ docker exec <container> /pa admin token create --label laptop     # k8s: kubectl
 printf '%s' '<token>' | pa login --server https://artifacts.example.com
 ```
 
-Then: `pa publish ./page.html` prints the URL (the server gives the page ID; update it with `--id <id>`). See `pa --help`.
+Then: `pa publish ./page.html` prints the URL `<host>/page/<id>` (framed view with an app bar; `/full/<id>` is full page, `/embed/<id>/` is bare content). The server gives the page ID; update it with `--id <id>`. Asset paths in pages must be relative (they resolve against `/embed/<id>/`). See `pa --help`.
 
 ## Helm
 
@@ -81,6 +81,8 @@ One host (for example `artifacts.example.com`), one A/CNAME record. No wildcard 
 | `PA_PAGE_SANDBOX` | `true` | locked frame: page JS cannot reach cookies or the API. `false` only for pages you trust |
 | `PA_PAGE_SOURCES` | `claude` | scripts/styles/fonts limited to known CDNs and Google Fonts; images, media, fetch open (https). `open` removes the limit |
 | `PA_PAGE_SOURCES_EXTRA` | empty | space-separated extra origins for scripts, styles, fonts |
+
+The locked frame sends no cookies on a page's own CSS, JS and image requests, so private, link and password pages are served under `/embed/~<token>/<id>/...` (a short-lived page token in the path; the server redirects there and hides the token in logs). Public pages and the URLs you copy stay clean.
 
 All settings: `docs/spec.md` section 11.
 

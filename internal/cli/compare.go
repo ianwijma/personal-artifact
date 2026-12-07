@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // compare handles `pa compare <slug> <a> <b> [--open]` (spec section 10).
@@ -64,11 +65,15 @@ func (a *app) export(args []string) error {
 	}
 	u := a.str(m, "secret_url")
 	if u == "" || version > 0 {
+		// url ends with /page/<slug>: print is the bare /embed/ view.
 		u = a.str(m, "url")
-	}
-	if version > 0 {
-		// url ends with /page/<slug>/: insert @N before the final slash.
-		u = u[:len(u)-1] + "@" + strconv.Itoa(version) + "/"
+		if i := strings.LastIndex(u, "/page/"); i >= 0 {
+			u = u[:i] + "/embed/" + u[i+len("/page/"):]
+		}
+		if version > 0 {
+			u += "@" + strconv.Itoa(version)
+		}
+		u += "/"
 	}
 	u += "?_pa=print"
 	if err := openURL(u); err != nil && !a.quiet {

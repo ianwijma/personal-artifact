@@ -1,6 +1,6 @@
 # Feedback loop (comments)
 
-The owner reviews a page in the gallery (`/review/<slug>`), selects text and leaves comments.
+The owner reviews a page in its comments panel (`/page/<slug>?comments=1`), selects text and leaves comments.
 Nothing is pushed to you: read the comments on your next turn.
 
 ## When

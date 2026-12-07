@@ -365,8 +365,11 @@ func TestCommandsFlow(t *testing.T) {
 	orig := openURL
 	openURL = func(u string) error { opened = u; return nil }
 	t.Cleanup(func() { openURL = orig })
-	if m := e.ok("", "open", "pg"); m["url"] != "https://pa.example/page/pg/" || opened != m["url"] {
+	if m := e.ok("", "open", "pg"); m["url"] != "https://pa.example/page/pg" || opened != m["url"] {
 		t.Fatalf("open: %v (opened %q)", m, opened)
+	}
+	if m := e.ok("", "open", "pg", "-v", "1"); m["url"] != "https://pa.example/page/pg?v=1" || opened != m["url"] {
+		t.Fatalf("open -v: %v (opened %q)", m, opened)
 	}
 
 	// trash lifecycle.

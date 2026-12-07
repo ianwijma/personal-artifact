@@ -33,7 +33,7 @@ printf '%s' "$PW" | pa publish ./notes.md --share password --password-stdin --js
 ```
 
 Result (core fields): `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, tags, warnings?`.
-Show any `warnings` to the user (usually root-absolute URLs that will not work).
+Show any `warnings` to the user (usually root-absolute URLs that will not work; relative paths resolve against `/embed/<slug>/`). `url` is `<server>/page/<slug>`.
 
 ## Page rules (short)
 

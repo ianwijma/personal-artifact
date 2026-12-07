@@ -132,7 +132,7 @@ func (e *env) publish(meta any, archive []byte) (int, map[string]any) {
 		}
 		m["slug"] = slug
 		if u, _ := m["url"].(string); u != "" {
-			m["url"] = strings.Replace(u, "/page/"+got+"/", "/page/"+slug+"/", 1)
+			m["url"] = strings.Replace(u, "/page/"+got, "/page/"+slug, 1)
 		}
 	}
 	return code, m
@@ -169,7 +169,7 @@ func TestPublishIdempotencyAndList(t *testing.T) {
 
 	code, m := e.publish(map[string]any{"slug": "demo", "tags": []string{"b", "a"}}, ar)
 	if code != 201 || m["created"] != true || m["version"] != float64(1) || m["title"] != "Hello" ||
-		m["url"] != publicURL+"/page/demo/" || m["share_mode"] != "private" || m["account"] != "laptop" {
+		m["url"] != publicURL+"/page/demo" || m["share_mode"] != "private" || m["account"] != "laptop" {
 		t.Fatalf("%d %v", code, m)
 	}
 	// Same archive, same meta: unchanged, 200.

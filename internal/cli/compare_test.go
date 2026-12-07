@@ -20,7 +20,7 @@ func TestCompareAndExport(t *testing.T) {
 	t.Cleanup(func() { openURL = orig })
 
 	m := e.ok("", "compare", "pg", "1", "2", "--open")
-	if m["added_words"] != float64(1) || m["url"] != "https://pa.example/page/pg@1~2/" || opened != m["url"] {
+	if m["added_words"] != float64(1) || m["url"] != "https://pa.example/page/pg@1~2" || opened != m["url"] {
 		t.Fatalf("compare: %v (opened %q)", m, opened)
 	}
 	if code, _ := e.js("", "compare", "pg", "1", "x"); code != 2 {
@@ -31,10 +31,10 @@ func TestCompareAndExport(t *testing.T) {
 	}
 
 	m = e.ok("", "export", "pg")
-	if m["url"] != "https://pa.example/page/pg/?_pa=print" || opened != m["url"] {
+	if m["url"] != "https://pa.example/embed/pg/?_pa=print" || opened != m["url"] {
 		t.Fatalf("export: %v (opened %q)", m, opened)
 	}
-	if m = e.ok("", "export", "pg", "--version", "1"); m["url"] != "https://pa.example/page/pg@1/?_pa=print" {
+	if m = e.ok("", "export", "pg", "--version", "1"); m["url"] != "https://pa.example/embed/pg@1/?_pa=print" {
 		t.Fatalf("export --version: %v", m)
 	}
 }

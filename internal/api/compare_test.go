@@ -13,7 +13,7 @@ func TestCompareEndpoint(t *testing.T) {
 		t.Fatalf("%d %v", code, m)
 	}
 	code, m := e.json("GET", "/api/v1/pages/c/compare?a=1&b=2", nil)
-	if code != 200 || m["added_words"] != float64(1) || m["removed_words"] != float64(0) || m["url"] != "https://pa.example/page/c@1~2/" {
+	if code != 200 || m["added_words"] != float64(1) || m["removed_words"] != float64(0) || m["url"] != "https://pa.example/page/c@1~2" {
 		t.Fatalf("compare: %d %v", code, m)
 	}
 	got := map[string]string{}

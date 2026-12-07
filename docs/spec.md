@@ -31,12 +31,14 @@ Out of scope (decided): MCP server (D8), OIDC (D5), per-page sub-addresses or wi
 
 | Path | What |
 |---|---|
-| `/page/<id>/...` | current version of a page |
-| `/page/<id>@<n>/...` | version n of a page |
-| `/page/<id>@<a>~<b>/...` | compare view: version b with changes since a marked (M6) |
+| `/page/<id>` | framed view: app shell (bar + page in a frame), the canonical link (D31) |
+| `/full/<id>` | full-page shell (D31) |
+| `/embed/<id>/...` | bare content of the current version |
+| `/embed/<id>@<n>/...` | version n of a page |
+| `/embed/<id>@<a>~<b>/...` | compare view: version b with changes since a marked (M6); shell link `/page/<id>@<a>~<b>` |
 | `/_pa/...` | viewer helpers: secret link, password form, Markdown assets; from M4 also the page runtime endpoints (live, data, proxy, comments) |
 | `/api/v1/...` | JSON API |
-| everything else | gallery UI, login, `/review/<id>` (M5), `/healthz`, `/readyz`, `/static/` |
+| everything else | gallery UI, login, `/review/<id>` (redirects to `/page/<id>?comments=1`), `/healthz`, `/readyz`, `/static/` |
 
 - Page `<id>` = the page slug column. The server always gives a new page its random ID (D28); callers cannot choose one.
 - SQLite (`modernc.org/sqlite`, WAL mode) for metadata on the PVC.
@@ -56,7 +58,7 @@ Package layout:
 | `internal/markdown` | Markdown to HTML, template, embedded assets |
 | `internal/auth` | tokens, owner login, sessions, viewer grants, rate limit |
 | `internal/api` | `/api/v1` handlers |
-| `internal/content` | `/page/` and `/_pa/` serving, page CSP |
+| `internal/content` | `/page/`, `/full/`, `/embed/` and `/_pa/` serving, page CSP, shells |
 | `internal/gallery` | server-rendered gallery (html/template + small vanilla JS, embedded) |
 | `internal/sweeper` | clean-up and backup jobs |
 | `internal/cli` | CLI commands, client, output, exit codes |
@@ -82,7 +84,7 @@ All times are UTC unix seconds. IDs are integer PKs unless stated.
 | `tokens` | id, label UNIQUE, prefix, hash (sha256 hex), created_at, last_used_at, revoked_at | label = machine/account name; shown in gallery as "account" |
 | `sessions` | id_hash PK, created_at, expires_at, last_seen_at, user_agent | owner gallery sessions |
 | `pages` | id, slug UNIQUE, title, current_version, share_mode (`private`/`link`/`password`/`public`), password_hash, share_epoch, expires_at NULL, idle_exempt BOOL, trashed_at NULL, trash_reason (`manual`/`expired`/`idle`), last_viewed_at, created_at, updated_at, created_by_token, updated_by_token | default share_mode `private` (D1) |
-| `versions` | id, page_id, number, manifest_hash, kind (`html`/`markdown`/`site`), entry (path served at `/page/<id>/`), title, size_bytes, file_count, token_id, created_at; UNIQUE(page_id, number) | number starts at 1, strictly increasing |
+| `versions` | id, page_id, number, manifest_hash, kind (`html`/`markdown`/`site`), entry (path served at `/embed/<id>/`), title, size_bytes, file_count, token_id, created_at; UNIQUE(page_id, number) | number starts at 1, strictly increasing |
 | `version_files` | version_id, path, blob_sha256, size, content_type, role (`source`/`rendered`); PK(version_id, path) | |
 | `blobs` | sha256 PK, size, created_at | for GC |
 | `page_tags` | page_id, tag; PK(page_id, tag) | tag `^[a-z0-9][a-z0-9-]{0,31}$` |
@@ -159,11 +161,11 @@ Publish `meta`: `{id?, title?, tags?[], expire?: "7d"|"<RFC3339>"|"never", share
 - Page in trash: `409 slug_trashed`.
 - Archive limits: `PA_MAX_UPLOAD_MB` (413 `too_large`), `PA_MAX_FILES` (422), path rules (422 `invalid_archive`).
 
-Publish result / `Page` core fields: `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at`. `url` = `PA_PUBLIC_URL/page/<slug>/`.
+Publish result / `Page` core fields: `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at`. `url` = `PA_PUBLIC_URL/page/<slug>` (no trailing slash; compare url `.../page/<slug>@a~b`).
 
 Error code to HTTP: `unauthorized` 401, `forbidden` 403, `not_found` 404, `slug_trashed`/`conflict` 409, `too_large` 413, `invalid_*` 422, `rate_limited` 429, `internal` 500.
 
-Gallery (HTML) routes: `GET /login`, `POST /login`, `POST /logout`, `GET /` (list), `GET /details/{slug}`, `GET /trash`, `GET /tokens`, `/static/*`. Later: `/review/{slug}` (M5), `/secrets` (M7).
+Gallery (HTML) routes: `GET /login`, `POST /login`, `POST /logout`, `GET /` (list), `GET /details/{slug}`, `GET /trash`, `GET /tokens`, `/static/*`. Later: `/review/{slug}` (302 to `/page/<slug>?comments=1`, `&v=n` kept), `/compare/{slug}?a=&b=` (302 to `/page/<slug>@a~b`), `/secrets` (M7).
 
 Error codes added later: `share_expired` 410, `quota_exceeded` 413, `owner_only` 403, `upstream_blocked` 403, `upstream_error` 502.
 
@@ -177,7 +179,7 @@ Ingest (`internal/ingest`):
 - Entry: `index.html` if present, else the single html file, else rendered `index.md`, else 422 `invalid_archive` (no entry).
 - Content-Type by extension table (embed; fallback `application/octet-stream`). Never sniff.
 - Title: `<title>` of entry, else first `# ` heading, else Markdown front matter `title`, else slug.
-- Warn (response field `warnings[]`, not an error) when HTML in the archive uses root-absolute URLs (`src="/..."`, `href="/..."`): pages live under `/page/<id>/`, so only relative paths work.
+- Warn (response field `warnings[]`, not an error) when HTML in the archive uses root-absolute URLs (`src="/..."`, `href="/..."`): pages live under `/embed/<id>/`, so only relative paths work. Text names `/embed/<id>/`.
 - Blobs written before the DB transaction; DB tx creates version + files; orphan blobs cleaned by GC.
 
 Markdown (`internal/markdown`):
@@ -224,20 +226,21 @@ Machine tokens (CLI):
 - Create/revoke in gallery, or bootstrap with `pa admin token create --label <name>` (runs against `PA_DB_PATH` directly, for `kubectl exec`).
 - Every token has full owner rights except token management. `last_used_at` updated at most once per minute.
 
-Viewers (`/page/<id>/...`), D1:
+Viewers (`/page/`, `/full/`, `/embed/` all use the same rules, D31), D1:
 
 | Mode | Who gets in | How, when no valid grant |
 |---|---|---|
-| `private` (default) | owner | owner session cookie is enough; else 302 to `/login?next=/page/<id>/` |
-| `link` | owner, holders of the secret URL | `/_pa/s/<id>/<secret>` sets grant, 302 to `/page/<id>/`; else as private |
-| `password` | owner, anyone with the password | `/_pa/login/<id>` form; POST checks argon2id hash, sets grant, 302 back |
+| `private` (default) | owner | owner session cookie is enough; else 302 to `/login?next=/page/<id>` |
+| `link` | owner, holders of the secret URL | `/_pa/s/<id>/<secret>` sets grant, 302 to `/page/<id>` (with `?_pa=print`: `/embed/<id>/?_pa=print`); else as private |
+| `password` | owner, anyone with the password | `/_pa/login/<id>` form; POST checks argon2id hash, sets grant, 302 to `/page/<id>` |
 | `public` | anyone | no check |
 
 - Grant cookie `__Host-pa_g_<id>`: `{page_id, kind, share_epoch, exp}` + HMAC, HttpOnly, Secure, SameSite=Lax, Path=/. TTL `PA_VIEWER_TTL` (30d).
 - Grant valid only if `share_epoch` matches and kind is allowed by the current mode.
 - Private/unknown/trashed pages answer the same redirect to non-owners (no existence oracle); owner sees 404/410.
 - Password form rate limit: 10 failures per IP per page per 15 min.
-- Version paths (`/page/<id>@<n>/`) use the page's share settings and the same grant.
+- Version paths (`/embed/<id>@<n>/`, shell `/page/<id>?v=n`) use the page's share settings and the same grant.
+- Tokenized content path (section 8): for non-public pages the sandboxed document gets `/embed/~<path-token>/<id>.../`, because an opaque origin sends no cookie on subresource requests. The path token only reads that page's content files; it is not a page token and gives no owner powers.
 
 Why the shared domain stays safe with the locked frame on: page code runs in an opaque origin, so its requests to `/api` are cross-site (`Origin: null`). `SameSite=Lax` cookies are not sent on them, CORS blocks reading responses, and the Origin check rejects writes.
 
@@ -245,19 +248,29 @@ Why the shared domain stays safe with the locked frame on: page code runs in an 
 
 ## 8. Content isolation and headers
 
-Routing under `/page/`:
-- `/page/<id>` redirects to `/page/<id>/`. `/page/<id>@<n>/` = version n.
+Routing under `/embed/` (the shells `/page/` and `/full/` are in section 24):
+- `/embed/<id>` redirects to `/embed/<id>/`. `/embed/<id>@<n>/` = version n.
 - Path resolution: `/` to entry; `dir/` to `dir/index.html`; `x` missing but `x.html` present serves it; else archive `404.html` with 404, else plain 404.
 - Trashed page: 410 page. Expired-but-not-swept page: treated as trashed.
 - No reserved paths inside a page; helpers live under `/_pa/`.
 
-Locked frame (D10): `PA_PAGE_SANDBOX=true` (default) adds to every `/page/` response:
+Tokenized path (non-public pages): the locked frame has an opaque origin, so the browser sends no SameSite=Lax cookie (owner session or viewer grant) on the page's own CSS, JS, image and fetch requests. Therefore:
+- `/embed/~<token>/<id>[@n|@a~b]/<path>`; `<token>` is a path token (not a page token, see section 15). `~` cannot start a page ID, so the form is unambiguous. Relative URLs in the page keep the token.
+- Path token: HMAC-signed `{page_id, created_at, share_epoch, via (owner/link/password), exp}` with its own MAC domain, so a path token never verifies as a page token and the reverse. `via` is how access was proven, used only to re-check the page's current share settings: owner always; link needs link mode and an unexpired share link; password needs password mode.
+- Authorised by the path token alone, cookies ignored: signature, expiry, page matches `<id>`, share_epoch, not trashed or expired, and the `via` check. It covers every version and compare path of that one page and reads content files only; every `/_pa/` runtime endpoint rejects it.
+- Invalid token: a frame navigation (`Sec-Fetch-Dest` iframe/frame) gets a small 401 page ("This view has expired. Reload the page."), because a login page cannot render in a frame; other document navigations (`document`, or `Accept: text/html`) get 302 to the clean URL (cookie check, new token); anything else gets 403. A frame that reaches a clean URL without access also gets the 401 page, the same for unknown, private and trashed pages.
+- The page token injected into tokenized HTML has `viewer_kind=owner` only when that request carries a valid owner session cookie (a same-site shell navigation does); else `link` or `password` per `via`; else `public` (never owner). The secret proxy therefore works for the owner inside the shell and not from a copied URL.
+- Clean path `/embed/<id>.../<path>` of a non-public page: cookie check as before; HTML answers 302 to the tokenized path (fresh token, query kept, e.g. `?_pa=print`); other files are served directly. Public pages never redirect and never carry a token.
+- The shells set the frame `src` to the tokenized path. "Copy embed link", API `url` fields and CLI output stay clean URLs.
+- Tokenized responses: HTML `Cache-Control: private, no-cache` and `Vary: Cookie` (the injected token kind depends on the owner cookie), other files `private`, never `public`; no cookie set. The server's request log replaces the token with `REDACTED`.
+
+Locked frame (D10): `PA_PAGE_SANDBOX=true` (default) adds to every `/embed/` response:
 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads` (never `allow-same-origin`, never `allow-top-navigation`).
 - Effect: opaque origin; page JS cannot read cookies, call the API with the owner session, or read other pages.
 - Known limit: `localStorage`/`sessionStorage`/IndexedDB throw in the page (same as Claude Artifacts). Skill tells agents to wrap them in try/catch.
 - `PA_PAGE_SANDBOX=false`: header dropped. Pages then run with full owner rights on the gallery origin. Documented as "only for pages you trust"; startup logs a warning.
 
-Source allow-list (D11, D15), second CSP header on `/page/` responses. Scripts, styles and fonts are limited to the CDN list; images, media and data calls (fetch/XHR/WebSocket) may go to any outside site:
+Source allow-list (D11, D15), second CSP header on `/embed/` responses. Scripts, styles and fonts are limited to the CDN list; images, media and data calls (fetch/XHR/WebSocket) may go to any outside site:
 
 | Directive | Default (`PA_PAGE_SOURCES=claude`) |
 |---|---|
@@ -275,7 +288,7 @@ Source allow-list (D11, D15), second CSP header on `/page/` responses. Scripts, 
 - `PA_PAGE_SOURCES=open`: this header is not sent (locked frame stays if `PA_PAGE_SANDBOX=true`).
 - Policy is built once at startup; unit tests assert the exact strings.
 
-Other `/page/` headers:
+Other `/embed/` headers:
 
 | Header | Value |
 |---|---|
@@ -287,7 +300,7 @@ Other `/page/` headers:
 | `Vary` | `Cookie` (non-public) |
 | `ETag` | blob sha256 |
 
-- The server sets no cookie on `/page/` responses. No `_headers`/`_redirects` files honoured.
+- The server sets no cookie on `/embed/` or shell responses. No `_headers`/`_redirects` files honoured.
 - `/_pa/` HTML (login, 410): `default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'`. `/_pa/assets/` is static, long-cached.
 
 Gallery and API headers: `Strict-Transport-Security: max-age=31536000`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, nosniff, `Referrer-Policy: same-origin`.
@@ -307,7 +320,7 @@ Runs at start and every `PA_SWEEP_INTERVAL` (1h). Each step in its own transacti
 | Sessions | delete expired sessions |
 | Backup | every `PA_BACKUP_INTERVAL` (6h): `VACUUM INTO` temp file, `Put` to `backups/`, keep newest `PA_BACKUP_KEEP` (14) |
 
-- `last_viewed_at` written at most once per hour per page (in-memory throttle), on any 200 from `/page/`.
+- `last_viewed_at` written at most once per hour per page (in-memory throttle), on any 200 from `/embed/`.
 - Restore clears `trashed_at`/`trash_reason`; if reason was `expired`, also clears `expires_at`; if reason was `idle`, also sets `last_viewed_at = now` (D29), so the idle clock restarts.
 - `pa publish --expire never` sets `expires_at=NULL` and `idle_exempt=1`.
 
@@ -332,7 +345,7 @@ Global flags: `--server URL` (env `PA_SERVER`), `--token` (env `PA_TOKEN`), `--j
 | `pa share <slug> --private\|--link [--rotate]\|--password-stdin\|--public` | | `{mode, url, secret_url?}` |
 | `pa expire <slug> <7d\|date\|never>` | | `Page` |
 | `pa tag <slug> [--add x] [--rm y]` | | `Page` |
-| `pa open <slug>` | opens URL in browser (prints it if no browser) | `{url}` |
+| `pa open <slug> [-v N]` | opens `/page/<slug>` (`?v=N` with `-v`) in browser (prints it if no browser) | `{url}` |
 | `pa rm <slug>` | to trash | `Page` |
 | `pa restore <slug>` | | `Page` |
 | `pa purge <slug>` | only when trashed | `{slug, purged:true}` |
@@ -351,7 +364,7 @@ Added by later milestones:
 | M5 | `pa comments resolve <id>` / `reopen <id>` / `rm <id>` | `Comment` / `{id, deleted:true}` |
 | M5 | `pa share <slug> --comments on\|off` | `{..., viewer_comments}` |
 | M6 | `pa compare <slug> <a> <b> [--open]` | compare summary (section 4) incl. `url` |
-| M6 | `pa export <slug> [--version N]` | `{url}`: opens the print view in the browser (prints URL if no browser); no file is written by the CLI |
+| M6 | `pa export <slug> [--version N]` | `{url}` = `/embed/<slug>[@n]/?_pa=print` (secret link: `/_pa/s/...?_pa=print`): opens the print view in the browser (prints URL if no browser); no file is written by the CLI |
 | M7 | `pa data <slug> list\|get <key>\|set <key> --value-stdin\|rm <key>\|clear` | `{items:[{key, value, updated_at}]}` / item |
 | M7 | `pa secret list\|set <name> --upstream URL --header "Name: tmpl"\|--query name --value-stdin\|rm <name>` | secret metadata, never the value |
 | M7 | `pa secret attach\|detach <name> <slug>` | `{name, pages:[...]}` |
@@ -479,7 +492,7 @@ SKILL.md content rules:
 | Markdown | golden files (GFM, footnotes, mermaid, front matter, raw HTML) |
 | Auth | token hash/verify, revoked token, session expiry, grant epoch bump, rate limits, `Origin: null` rejected |
 | API | `httptest` server, full publish/list/share/trash/restore/purge flows, idempotent re-publish, error codes |
-| Content | `/page/` routing, version paths, 404/410, exact CSP strings for sandbox on/off and sources claude/open/extra; assert `img-src`/`media-src`/`connect-src` include `https:` and `script-src`/`style-src`/`font-src` do not; EXTRA lands only in script/style/font; no cookies set |
+| Content | `/embed/` routing, shell access matrix (`/page/`, `/full/`, `/embed/` agree), version paths, 404/410, exact CSP strings for sandbox on/off and sources claude/open/extra; assert `img-src`/`media-src`/`connect-src` include `https:` and `script-src`/`style-src`/`font-src` do not; EXTRA lands only in script/style/font; no cookies set |
 | Isolation | request with `Origin: null` + session cookie to every non-GET API route returns 403 |
 | Sweeper | fake clock: expire, idle off/on, purge after trash days, blob GC keeps referenced blobs, backup rotation |
 | CLI | run against in-process server; assert stdout JSON shape and exit code per error class |
@@ -487,7 +500,7 @@ SKILL.md content rules:
 | Image | `docker build`, size check, `docker run` + `curl /healthz` |
 | Helm | `helm lint`, `helm template` with default and S3 values, `kubeconform -strict` |
 | Release | `goreleaser check`, `goreleaser build --snapshot` |
-| E2E | `scripts/e2e.sh`: run image with `PA_DEV=1`, create token via `pa admin`, publish HTML/MD/folder, fetch `http://localhost:8080/page/<id>/`, share modes, rm/restore |
+| E2E | `scripts/e2e.sh`: run image with `PA_DEV=1`, create token via `pa admin`, publish HTML/MD/folder, fetch `http://localhost:8080/embed/<id>/`, share modes, rm/restore |
 | Runtime (M4) | injection only into HTML, once, before `</head>` (or start of body); token verify, expiry, epoch bump; CORS preflight; SSE broker gets event on publish/rollback |
 | Stats (M4) | HTML counts, assets do not; owner visits count (D25); uniques per day; flush |
 | Expiring link (M4) | fake clock: grant and `/_pa/s/` rejected after `share_expires_at`, owner unaffected |
@@ -506,10 +519,10 @@ Gate for each task: `go vet ./...`, `go test ./...`, `gofmt` clean.
 
 Base for live update, comments, data store and proxy.
 
-- Injection: when `PA_RUNTIME=true`, every `text/html` response under `/page/` gets one tag right after `<head>` (else prepended):
+- Injection: when `PA_RUNTIME=true`, every `text/html` response under `/embed/` gets one tag right after `<head>` (else prepended):
   `<script src="/_pa/assets/runtime-<ver>.js" data-pa-page="<id>" data-pa-version="<n>" data-pa-current="true|false" data-pa-token="<token>" data-pa-origin="<PA_PUBLIC_URL>" data-pa-comments="true|false"></script>`. `data-pa-comments` is `true` only when the page's `viewer_comments` setting is on; the runtime skips the viewer comment UI and its requests otherwise.
   HTML over 10 MB is served without injection.
-- Page token: HMAC-signed `{page_id, version, share_epoch, viewer_kind (owner/link/password/public), exp (PA_PAGE_TOKEN_TTL)}`, base64url. Minted only after the access check passed. Rejected on bad signature, expiry, epoch mismatch or trashed page.
+- Page token: HMAC-signed `{page_id, version, share_epoch, viewer_kind (owner/link/password/public), exp (PA_PAGE_TOKEN_TTL)}`, base64url. Minted only after the access check passed. Rejected on bad signature, expiry, epoch mismatch or trashed page. The path token of `/embed/~<token>/` (section 8) is a different token with a different MAC domain; runtime endpoints reject it.
 - Runtime endpoints (`/_pa/live`, `/_pa/data`, `/_pa/proxy`, `/_pa/comments`): auth = `Authorization: PA-Page <token>` (`?t=` only for SSE). Cookies ignored. CORS `Access-Control-Allow-Origin: *`, no credentials, allowed headers `Authorization, Content-Type, If-Match`, `OPTIONS` preflight 204, max-age 600.
 - Runtime JS: vanilla, < 15 KB minified, embedded, versioned file name, immutable cache. Exposes only `window.pa = {page, version, onUpdate, data, fetch}` (`data`/`fetch` from M7).
 
@@ -523,7 +536,7 @@ Base for live update, comments, data store and proxy.
 ## 17. View counts and expiring share link (M4)
 
 View counts:
-- Counted: 200 responses for `.html` files under `/page/` (assets and HEAD not counted). The owner's own visits count too (D25).
+- Counted: 200 responses for `.html` files under `/embed/` (assets and HEAD not counted). The owner's own visits count too (D25).
 - Uniques: sha256(daily random salt + client IP + user agent), kept in memory per page per day; salt never stored, so uniques are approximate across restarts (documented).
 - Counters flushed to `page_views_daily` and `pages.views_total` every 60 s and on shutdown. Same path updates `last_viewed_at`.
 - Sweeper deletes daily rows older than 400 days.
@@ -539,8 +552,8 @@ Expiring share link:
 - Who can comment: owner (gallery) and agents (CLI) always. Share-link viewers (link, password, public modes) only when the page setting `viewer_comments` is on; off by default (D19).
 - Anchor JSON (W3C Web Annotation selectors): `{"path":"index.html","quote":{"exact","prefix","suffix"},"position":{"start","end"}}`, prefix/suffix 32 chars. `anchor: null` = whole-page comment.
 - Threads: one level (replies point to a root comment).
-- Review view `/review/<slug>[?v=n]` (gallery, session): page in an iframe (`/page/<slug>/?_pa=review` or `@n`) + comment panel. Panel polls `GET .../comments?since=` every 10 s.
-- Runtime review mode (only when `_pa=review` and framed): shows a "Comment" button on text selection; posts `{type:"pa:select", anchor}` to `parent` with target origin `data-pa-origin`. Parent accepts messages only when `event.source === iframe.contentWindow`. Parent sends anchors back with `{type:"pa:anchors"}`; runtime highlights matches.
+- Review screen `/review/<slug>[?v=n]` redirects to `/page/<slug>?comments=1` (D33); the comments panel lives in the page shell (section 24). Panel polls `GET .../comments?since=` every 10 s.
+- Runtime review mode (when `_pa=review`, or when the shell sends `pa:anchors` with `select:true`; framed only): shows a "Comment" button on text selection; posts `{type:"pa:select", anchor}` to `parent` with target origin `data-pa-origin`. Parent accepts messages only when `event.source === iframe.contentWindow`. Parent sends anchors back with `{type:"pa:anchors"}`; runtime highlights matches.
 - Re-anchoring on later versions: text-quote search with prefix/suffix; no match = shown as "orphaned" in the panel list, without highlight. Computed client-side; server stores the original anchor and `version_number`.
 - Viewer comments (setting on): runtime adds a floating "Comment" button and a form inside the page (shadow DOM). Viewer enters a display name (max 40 chars, kept for the session in memory) and the note. Viewers see all comments and replies on the page and can reply (D26): `GET /_pa/comments/<id>` lists them, `POST /_pa/comments/<id>` `{body, parent_id?, anchor?}` adds one; both need the page token; `author_kind=viewer`. Viewers cannot resolve, edit or delete. Rate limit 10 posts per hour per IP per page. Owner can delete any comment. Setting off: both endpoints 403.
 - Agent loop: `pa comments <slug> --state open --json` returns `quote` and `path` so the agent knows what each note refers to; reply and resolve by id. No push to the agent; it reads on its next turn.
@@ -550,7 +563,7 @@ Expiring share link:
 No headless browser, no extra container (D21, D22). Both run in the viewer's own browser.
 
 Compare (D21, Confluence-style):
-- URL `/page/<id>@<a>~<b>/...`: serves version b's files; every HTML file (incl. rendered Markdown) is replaced by a marked copy. Relative assets load from b. Same access rules as version paths.
+- URL `/embed/<id>@<a>~<b>/...` (shell link `/page/<id>@<a>~<b>`): serves version b's files; every HTML file (incl. rendered Markdown) is replaced by a marked copy. Relative assets load from b. Same access rules as version paths.
 - `internal/diff`: parse both HTML files with `x/net/html`; collect visible text nodes in document order (skip `script`, `style`, `template`, `noscript`); word-level diff (diffmatchpatch on word tokens); in b's tree wrap added words in `<ins class="pa-add">` and insert removed words as `<del class="pa-del">` at the matching spot. Markup outside marks is unchanged.
 - Limits: only text changes are marked; changes to attributes, styles or images are not (shown as "layout changed" when the text is equal but the HTML differs). HTML over `PA_DIFF_MAX_KB` shows a note instead of marks.
 - Injected `/_pa/assets/diff-<ver>.css|js`: added = green background, removed = red with strike-through; fixed top bar (shadow DOM): "Compare vA to vB", +N / -M words, previous/next change, list of added/removed/changed files.
@@ -558,7 +571,7 @@ Compare (D21, Confluence-style):
 - Gallery details: pick two versions, "Compare" opens the URL. API summary and `pa compare` as in sections 4 and 10.
 
 Print export (D22):
-- `?_pa=print` on any `/page/` URL (also `@n`): server injects `/_pa/assets/print-<ver>.js|css` (independent of `PA_RUNTIME`), no reload bar, no comment UI.
+- `?_pa=print` on any `/embed/` URL (also `@n`); print link = `/embed/<id>/?_pa=print`. On a shell URL it redirects (301) to the `/embed/` form: server injects `/_pa/assets/print-<ver>.js|css` (independent of `PA_RUNTIME`), no reload bar, no comment UI.
 - Print CSS: sane margins, `print-color-adjust: exact`, avoid breaks inside `pre`, `table`, `img`, `figure`; Markdown template gets the same rules.
 - Script waits for `load`, `document.fonts.ready` and Mermaid rendering, then calls `window.print()` once (allowed by `allow-modals` in the locked frame). User picks "Save as PDF" in the browser dialog.
 - Gallery details: "Print / save as PDF" button opens the print view in a new tab. `pa export` opens the same URL.
@@ -614,8 +627,8 @@ Order: M1 then M2; M3 can run beside M2. M4 needs M1-M3. M5 and M7 need M4. M6 n
 | T9 | `pa serve` skeleton: path router (section 2 table), `/healthz`, `/readyz`, slog, graceful shutdown | T2,T3,T4 | httptest routing tests |
 | T10 | API publish + pages list/get/versions/archive | T5,T6,T7,T9 | idempotency + error-code tests |
 | T11 | API patch, rollback, share, trash/restore/purge, tokens endpoints | T10,T8 | flow tests |
-| T12 | Content serving: `/page/<id>[@n]/` resolution, 404/410, locked-frame + source CSP from config, other headers, `/_pa/assets/` | T9,T10 | exact-header + routing tests |
-| T13 | Viewer access: owner session on `/page/`, `/_pa/s/`, `/_pa/login/`, grant cookie, epoch, no-oracle redirects | T8,T12 | access matrix tests per mode |
+| T12 | Content serving: `/embed/<id>[@n]/` resolution, 404/410, locked-frame + source CSP from config, other headers, `/_pa/assets/` | T9,T10 | exact-header + routing tests |
+| T13 | Viewer access: owner session on `/page/`, `/full/`, `/embed/`, `/_pa/s/`, `/_pa/login/`, grant cookie, epoch, no-oracle redirects | T8,T12 | access matrix tests per mode |
 | T14 | Sweeper: expire, idle, purge, blob GC, sessions, backup, `last_viewed_at` throttle | T11,T12 | fake-clock tests |
 
 ### M2 Agent path + deploy (9)
@@ -662,7 +675,7 @@ Order: M1 then M2; M3 can run beside M2. M4 needs M1-M3. M5 and M7 need M4. M6 n
 | # | Task | Depends | Done when |
 |---|---|---|---|
 | T34 | `internal/diff`: HTML text diff with `ins`/`del` marks, file status list, size limit | M3 | golden tests |
-| T35 | Compare: `/page/<id>@a~b/` route, LRU cache, diff assets + top bar, compare API, gallery picker, `pa compare`, skill update | T34 | handler + CLI tests; screenshot |
+| T35 | Compare: `/embed/<id>@a~b/` route, LRU cache, diff assets + top bar, compare API, gallery picker, `pa compare`, skill update | T34 | handler + CLI tests; screenshot |
 | T36 | Print export: `?_pa=print` injection, print CSS (also Markdown template), gallery button, `pa export`, skill update | M3 | print tests; screenshot of print preview |
 
 ### M7 Page services: data store + secret proxy (4)
@@ -677,3 +690,23 @@ Order: M1 then M2; M3 can run beside M2. M4 needs M1-M3. M5 and M7 need M4. M6 n
 Total: 40 tasks. None wait on an answer.
 
 Parallel lanes in M1 after T3/T4: {T5,T6}, {T7,T8}; after T12: {T13}, {T14}. M2 and M3 in parallel. After M4: M5, M6, M7 in parallel.
+
+---
+
+## 24. Page shells: framed view, full page, embed (D31-D33)
+
+Addresses (`<seg>` = `<id>`, `<id>@n` or `<id>@a~b`):
+
+| Path | What |
+|---|---|
+| `/page/<seg>` | framed shell: 44px bar + page in an iframe. Canonical link (API `url`, `pa publish`, gallery Open, `pa open`, login `next`, secret-link landing) |
+| `/full/<seg>` | full-page shell: page edge to edge, round menu button top right |
+| `/embed/<seg>/...` | bare content (sections 8, 15 to 19); what the frame loads |
+
+- All three use the same access rules and redirect matrix (section 7). Nothing about the page (title) is written before the check passes. Shells set no cookie, `Cache-Control: private, no-cache`, `Vary: Cookie`, `X-Robots-Tag: noindex, nofollow`.
+- Shell is a gallery-origin page: gallery CSP and headers (section 8), own JS/CSS at `/_pa/assets/shell-<ver>.js|css`. Only `/embed/` and `/_pa/` skip the gallery headers.
+- `?v=n` (positive int, only when seg has no `@`) shows version n; invalid is ignored. Frame src = `/embed/<frameSeg>/<sub>`, so old deep links (`/page/x/about.html`) load `/embed/x/about.html` in the frame. Old `?_pa=...` on a shell URL: 301 to `/embed/<seg>/<sub>?<query>`.
+- Bar, everyone (D33): title, version pill, Comments (if allowed), Print (`/embed/<id>/?_pa=print`), Copy embed link, "Full page" (right-most, D32). Owner also: Overview, Share (private/link/password/public, expiry, viewer comments), Versions (open, roll back, compare), Trash, Details.
+- Full page: round menu with the same actions plus "Framed view" (D32).
+- Comments panel (right side; overlay on full page): owner uses `/api/v1/pages/<id>/comments` (list, add, reply, resolve, reopen, delete). Viewer (when `viewer_comments` is on) uses `/_pa/comments/<id>` with a page token minted for the shell after the access check; viewer can add and reply only. Polls every 10 s while open. `?comments=1` opens it at start. The in-frame floating viewer comment UI is off inside a frame.
+- postMessage: shell accepts messages only when `event.source` is the frame window. `pa:navigate` is accepted only for same-origin paths under `/embed/<id>/` (also `@n`, `@a~b`) or `/embed/~<the frame's own path token>/<id>/`; for non-public pages the frame `src` is the tokenized path (section 8). The runtime relays same-page link clicks (clean or tokenized) to the shell, which sets `iframe.src`: a same-site navigation that carries the owner cookie, so owner powers (secret proxy) survive moving between files. If the relay is unavailable the frame follows the link itself. A deep link keeps its query (minus the shell's own `v`) on the frame URL. Print opens `/embed/<id>/?_pa=print` top level: clean URL, 302 to a tokenized path. Shell posts `pa:anchors` (with `select` = comments allowed) on every frame load.

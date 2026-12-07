@@ -20,7 +20,7 @@ func liveEnv(t *testing.T) (*env, db.Page, string) {
 	e.srv.deps.Broker = runtime.NewBroker()
 	e.srv.heartbeat = 30 * time.Millisecond
 	p := e.seed("pub", db.SharePublic, map[string]string{"index.html": "<head></head>"})
-	m := tokRe.FindStringSubmatch(e.get("/page/pub/").Body.String())
+	m := tokRe.FindStringSubmatch(e.get("/embed/pub/").Body.String())
 	if m == nil {
 		t.Fatal("no token")
 	}
@@ -33,7 +33,8 @@ func TestLiveStream(t *testing.T) {
 	defer ts.Close()
 
 	// Bad or missing token, wrong page: 401.
-	for _, u := range []string{"/_pa/live/pub", "/_pa/live/pub?t=junk", "/_pa/live/other?t=" + tok} {
+	pathTok := e.mint(p, runtime.ViaOwner) // a path token is no page token
+	for _, u := range []string{"/_pa/live/pub", "/_pa/live/pub?t=junk", "/_pa/live/other?t=" + tok, "/_pa/live/pub?t=" + pathTok} {
 		resp, err := http.Get(ts.URL + u)
 		if err != nil {
 			t.Fatal(err)

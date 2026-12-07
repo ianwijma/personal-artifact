@@ -48,10 +48,10 @@ func TestCompareView(t *testing.T) {
 	})
 
 	// Same access rules as version paths: anonymous gets the login redirect.
-	if rec := e.get("/page/cmp@1~2/"); rec.Code != 302 {
+	if rec := e.get("/embed/cmp@1~2/"); rec.Code != 302 {
 		t.Fatalf("anonymous: %d", rec.Code)
 	}
-	rec := e.get("/page/cmp@1~2/", e.owner)
+	rec := e.getFollow("/embed/cmp@1~2/", e.owner)
 	body := rec.Body.String()
 	if rec.Code != 200 || !strings.Contains(body, `<ins class="pa-add">new</ins>`) {
 		t.Fatalf("compare: %d %q", rec.Code, body)
@@ -65,10 +65,10 @@ func TestCompareView(t *testing.T) {
 		t.Errorf("html cache header: %q", rec.Header().Get("Cache-Control"))
 	}
 	// Unknown version, bad syntax.
-	if c := e.get("/page/cmp@1~9/", e.owner).Code; c != 404 {
+	if c := e.get("/embed/cmp@1~9/", e.owner).Code; c != 404 {
 		t.Errorf("unknown b: %d", c)
 	}
-	if c := e.get("/page/cmp@1~x/", e.owner).Code; c != 404 {
+	if c := e.get("/embed/cmp@1~x/", e.owner).Code; c != 404 {
 		t.Errorf("bad b: %d", c)
 	}
 	// Assets are served.
@@ -78,7 +78,7 @@ func TestCompareView(t *testing.T) {
 		}
 	}
 	// A plain version path is not marked.
-	if strings.Contains(e.get("/page/cmp@2/", e.owner).Body.String(), "pa-add") {
+	if strings.Contains(e.get("/embed/cmp@2/", e.owner).Body.String(), "pa-add") {
 		t.Error("version path was marked")
 	}
 }
@@ -87,17 +87,17 @@ func TestPrintView(t *testing.T) {
 	// Print works with the runtime off.
 	e := newEnv(t, nil)
 	e.seed("prt", "public", map[string]string{"index.html": "<html><head></head><body>hi</body></html>", "app.js": "x"})
-	body := e.get("/page/prt/?_pa=print").Body.String()
+	body := e.get("/embed/prt/?_pa=print").Body.String()
 	if !strings.Contains(body, runtime.PrintJSPath) || !strings.Contains(body, runtime.PrintCSSPath) || strings.Contains(body, runtime.AssetPath) {
 		t.Errorf("print tags: %q", body)
 	}
-	if strings.Contains(e.get("/page/prt/").Body.String(), "print-") {
+	if strings.Contains(e.get("/embed/prt/").Body.String(), "print-") {
 		t.Error("print tag without ?_pa=print")
 	}
-	if !strings.Contains(e.get("/page/prt@1/?_pa=print").Body.String(), runtime.PrintJSPath) {
+	if !strings.Contains(e.get("/embed/prt@1/?_pa=print").Body.String(), runtime.PrintJSPath) {
 		t.Error("print on a version path")
 	}
-	if e.get("/page/prt/app.js?_pa=print").Body.String() != "x" {
+	if e.get("/embed/prt/app.js?_pa=print").Body.String() != "x" {
 		t.Error("non-HTML changed")
 	}
 	for _, a := range []string{runtime.PrintJSPath, runtime.PrintCSSPath} {

@@ -1,6 +1,7 @@
 package content
 
 import (
+	"html/template"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -43,7 +44,7 @@ type ViewCounter interface {
 	Hit(pageID int64, ip, userAgent string, at time.Time)
 }
 
-// Server serves /page/ and /_pa/.
+// Server serves /embed/, /page/, /full/ and /_pa/.
 type Server struct {
 	deps Deps
 	mux  *http.ServeMux
@@ -51,6 +52,8 @@ type Server struct {
 	diff      *diff.Engine
 	signer    runtime.Signer
 	heartbeat time.Duration // SSE keep-alive; 0 = default
+
+	shell *template.Template // /page/ and /full/ shell
 
 	sandboxCSP string // empty = header not sent
 	sourcesCSP string // empty = header not sent
@@ -111,7 +114,12 @@ func New(d Deps) *Server {
 	s.mux.Handle("/_pa/proxy/{id}/{name}/{rest...}", px)
 	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
 	s.mux.HandleFunc("/_pa/login/{id}", s.passwordLogin)
-	s.mux.HandleFunc("/page/", s.servePage)
+	s.mux.Handle(ShellJSPath, runtime.StaticHandler("text/javascript; charset=utf-8", shellAsset("shell.js")))
+	s.mux.Handle(ShellCSSPath, runtime.StaticHandler("text/css; charset=utf-8", shellAsset("shell.css")))
+	s.shell = parseShellTemplate()
+	s.mux.HandleFunc("/embed/", s.servePage)
+	s.mux.HandleFunc("/page/", s.serveShell)
+	s.mux.HandleFunc("/full/", s.serveShell)
 	return s
 }
 

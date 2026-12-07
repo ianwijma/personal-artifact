@@ -18,11 +18,11 @@ func TestSecretLinkKeepsPrint(t *testing.T) {
 	p := e.seed("lnkp", db.ShareLink, map[string]string{"index.html": "<head></head>x"})
 	secret := auth.LinkSecret(secretKey, auth.PageKey(p.Slug, p.ID, p.CreatedAt), p.ShareEpoch)
 	for q, want := range map[string]string{
-		"?_pa=print":        "/page/lnkp/?_pa=print",
-		"?_pa=review":       "/page/lnkp/",
-		"?_pa=print&x=1":    "/page/lnkp/?_pa=print",
-		"":                  "/page/lnkp/",
-		"?x=//evil.example": "/page/lnkp/",
+		"?_pa=print":        "/embed/lnkp/?_pa=print",
+		"?_pa=review":       "/page/lnkp",
+		"?_pa=print&x=1":    "/embed/lnkp/?_pa=print",
+		"":                  "/page/lnkp",
+		"?x=//evil.example": "/page/lnkp",
 	} {
 		rec := e.get("/_pa/s/lnkp/" + secret + q)
 		if got := rec.Header().Get("Location"); rec.Code != 302 || got != want {
@@ -49,7 +49,7 @@ func TestExpiringShareLink(t *testing.T) {
 	if rec.Code != 302 || grant == nil {
 		t.Fatalf("secret link before expiry: %d", rec.Code)
 	}
-	page := e.get("/page/lnk/", grant)
+	page := e.getFollow("/embed/lnk/", grant)
 	if page.Code != 200 {
 		t.Fatalf("grant before expiry: %d", page.Code)
 	}
@@ -62,7 +62,7 @@ func TestExpiringShareLink(t *testing.T) {
 	if rec.Code != 410 || !strings.Contains(rec.Body.String(), "expired") || len(rec.Result().Cookies()) != 0 {
 		t.Errorf("secret link after expiry: %d %q", rec.Code, rec.Body.String())
 	}
-	if rec := e.get("/page/lnk/", grant); rec.Code != 302 || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
+	if rec := e.get("/embed/lnk/", grant); rec.Code != 302 || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
 		t.Errorf("old grant after expiry: %d %v", rec.Code, rec.Header().Get("Location"))
 	}
 	if _, _, err := signer.Verify(context.Background(), e.db, m[1], e.now.Add(-90*time.Minute)); err != nil {
@@ -76,7 +76,7 @@ func TestExpiringShareLink(t *testing.T) {
 		t.Errorf("wrong secret after expiry: %d", rec.Code)
 	}
 	// Owner unaffected.
-	if rec := e.get("/page/lnk/", e.owner); rec.Code != 200 {
+	if rec := e.getFollow("/embed/lnk/", e.owner); rec.Code != 200 {
 		t.Errorf("owner after expiry: %d", rec.Code)
 	}
 

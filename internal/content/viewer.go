@@ -70,9 +70,9 @@ func (s *Server) secretLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setGrant(w, p, auth.GrantLink)
-	dest := "/page/" + p.Slug + "/"
+	dest := "/page/" + p.Slug
 	if r.URL.Query().Get("_pa") == "print" {
-		dest += "?_pa=print"
+		dest = "/embed/" + p.Slug + "/?_pa=print"
 	}
 	w.Header().Set("Location", dest) // only _pa=print is carried, never the rest of the query
 	w.WriteHeader(http.StatusFound)
@@ -113,7 +113,7 @@ func (s *Server) passwordLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		s.loginLimiter.Reset(key)
 		s.setGrant(w, p, auth.GrantPassword)
-		redirect(w, r, "/page/"+p.Slug+"/", http.StatusFound)
+		redirect(w, r, "/page/"+p.Slug, http.StatusFound)
 	default:
 		w.Header().Set("Allow", "GET, HEAD, POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

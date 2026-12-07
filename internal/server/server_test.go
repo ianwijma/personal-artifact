@@ -54,8 +54,10 @@ func TestRouting(t *testing.T) {
 	}{
 		{"GET", "/api/v1/whoami", 200, "api"},
 		{"POST", "/api/v1/publish", 200, "api"},
-		{"GET", "/page/foo/", 200, "content"},
-		{"GET", "/page/foo@2/x.css", 200, "content"},
+		{"GET", "/page/foo", 200, "content"},
+		{"GET", "/full/foo", 200, "content"},
+		{"GET", "/embed/foo/", 200, "content"},
+		{"GET", "/embed/foo@2/x.css", 200, "content"},
 		{"GET", "/_pa/assets/a.js", 200, "content"},
 		{"POST", "/login", 200, "login"},
 		{"POST", "/logout", 200, "logout"},
@@ -84,7 +86,7 @@ func TestGalleryHeaders(t *testing.T) {
 		"X-Content-Type-Options":    "nosniff",
 		"Referrer-Policy":           "same-origin",
 	}
-	for _, p := range []string{"/api/v1/whoami", "/healthz", "/readyz", "/login", "/"} {
+	for _, p := range []string{"/api/v1/whoami", "/healthz", "/readyz", "/login", "/", "/page/x", "/full/x"} {
 		rec := do(h, "GET", p)
 		for k, v := range want {
 			if got := rec.Header().Get(k); got != v {
@@ -92,7 +94,7 @@ func TestGalleryHeaders(t *testing.T) {
 			}
 		}
 	}
-	for _, p := range []string{"/page/x/", "/_pa/assets/a.js"} {
+	for _, p := range []string{"/embed/x/", "/_pa/assets/a.js"} {
 		rec := do(h, "GET", p)
 		for k := range want {
 			if rec.Header().Get(k) != "" {

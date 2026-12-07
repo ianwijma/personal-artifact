@@ -292,7 +292,7 @@ func build(orig []rawFile, opts Options) (*Result, error) {
 		files = append(files, newFile(f.path, f.data, RoleSource))
 		if isHTML(f.path) && absRe.Match(f.data) {
 			res.Warnings = append(res.Warnings, fmt.Sprintf(
-				"%s uses root-absolute URLs (src=\"/...\" or href=\"/...\"); pages live under /page/<id>/, so only relative paths work", f.path))
+				"%s uses root-absolute URLs (src=\"/...\" or href=\"/...\"); pages live under /embed/<id>/, so only relative paths work", f.path))
 		}
 	}
 	for _, f := range orig {
