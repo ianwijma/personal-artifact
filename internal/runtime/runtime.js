@@ -113,9 +113,11 @@
 
   rt.features.push(function () {
     if (printing || !rt.current || !window.EventSource) return;
-    var host = null, text = null;
+    var host = null, text = null, shown = 0, dismissed = 0;
 
     function showBar(n) {
+      if (n === dismissed) return; // dismissed for N: only N+1 shows again
+      shown = n;
       if (!host) {
         host = document.createElement('div');
         host.setAttribute('data-pa-bar', '');
@@ -139,7 +141,7 @@
         close.className = 'x';
         close.setAttribute('aria-label', 'Dismiss');
         close.textContent = '×';
-        close.onclick = function () { host.style.display = 'none'; };
+        close.onclick = function () { dismissed = shown; host.style.display = 'none'; };
         bar.appendChild(text); bar.appendChild(reload); bar.appendChild(close);
         root.appendChild(style); root.appendChild(bar);
         (document.body || document.documentElement).appendChild(host);
@@ -148,14 +150,35 @@
       host.style.display = '';
     }
 
-    var es = new EventSource(rt.origin + '/_pa/live/' + encodeURIComponent(rt.page) +
-      '?t=' + encodeURIComponent(rt.token));
-    es.addEventListener('version', function (e) {
-      var n = parseInt(e.data, 10);
-      if (!n || n === rt.version) return;
-      showBar(n);
-      rt.notifyUpdate(n);
+    var es = null, last = 0;
+    // The stream sends the current version on connect, so reconnecting is also
+    // the check after the browser froze or killed the stream in the background.
+    function connect() {
+      if (es) es.close();
+      es = new EventSource(rt.origin + '/_pa/live/' + encodeURIComponent(rt.page) +
+        '?t=' + encodeURIComponent(rt.token));
+      es.addEventListener('version', function (e) {
+        var n = parseInt(e.data, 10);
+        if (!n || n === rt.version || n === last) return;
+        last = n;
+        showBar(n);
+        rt.notifyUpdate(n);
+      });
+    }
+    connect();
+
+    var timer = 0;
+    function recheck() {
+      clearTimeout(timer);
+      timer = setTimeout(connect, 300);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') recheck();
     });
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted) recheck();
+    });
+    window.addEventListener('online', recheck);
   });
 
   // --- Comments (M5): text anchors shared by review mode and the viewer UI ---
