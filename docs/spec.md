@@ -14,13 +14,13 @@ Every feature in the report's features table is in scope (D18). Built in ordered
 |---|---|---|
 | M1 Core server | publish HTML/Markdown/folder, stable page id, versions, rollback, storage setting, tokens, sharing modes, expiry + trash | 3-9 |
 | M2 Agent path + deploy | CLI, skill, Docker image, Helm, releases, e2e | 10-13 |
-| M3 Gallery | owner login, list, search (title/id/tags), tags, filter by account, versions, share controls, trash, tokens. Title and tags only, no previews (D9) | 4, 7 |
+| M3 Gallery | owner login, list, search (title/id/tags), tags, filter by account, versions, share controls, trash, tokens. Card grid with a live preview per page (D37, D38) | 4, 7 |
 | M4 Page runtime | live update, view counts, expiring share link | 15-17 |
 | M5 Comments | comments pinned to text; agent reads and replies | 18 |
 | M6 Compare + print | Confluence-style version compare (added text green, removed red) (D21); export via the browser's own print from a clean print view (D22) | 19 |
 | M7 Page services | page data store, secret-hiding proxy | 20-21 |
 
-Out of scope (decided): MCP server (D8), OIDC (D5), per-page sub-addresses or wildcard certificate (D10), A2UI (D17), gallery previews/thumbnails (D9), any headless browser or Chromium container, image compare or image export (D21, D22), per-viewer data (D23), more than one replica, Postgres.
+Out of scope (decided): MCP server (D8), OIDC (D5), per-page sub-addresses or wildcard certificate (D10), A2UI (D17), any headless browser or Chromium container, image compare or image export (D21, D22), per-viewer data (D23), more than one replica, Postgres.
 
 ---
 
@@ -166,6 +166,8 @@ Publish result / `Page` core fields: `slug, url, version, created, kind, title, 
 Error code to HTTP: `unauthorized` 401, `forbidden` 403, `not_found` 404, `slug_trashed`/`conflict` 409, `too_large` 413, `invalid_*` 422, `rate_limited` 429, `internal` 500.
 
 Gallery (HTML) routes: `GET /login`, `POST /login`, `POST /logout`, `GET /` (list), `GET /details/{slug}`, `GET /trash`, `GET /tokens`, `/static/*`. Later: `/review/{slug}` (302 to `/page/<slug>?comments=1`, `&v=n` kept), `/compare/{slug}?a=&b=` (302 to `/page/<slug>@a~b`), `/secrets` (M7).
+
+Gallery look (D38, D37): dark UI from the viewer bar palette, direction C "Sidebar gallery": left sidebar (logo slot `/static/icon.svg`, nav Pages/Trash/Tokens/Secrets, log out), main area right. The pages overview is a card grid: preview, linked title, views (total, 30d), updated, version, tags, share badge, small slug/account/last viewed, buttons Open page and Settings. The preview is a lazy, non-interactive `/embed/<id>/?_pa=preview` frame scaled down; `_pa=preview` is not a visit, so it counts no view and sets no `last_viewed_at` (D25). Forms, ids and `data-` hooks of `static/app.js` are unchanged.
 
 Error codes added later: `share_expired` 410, `quota_exceeded` 413, `owner_only` 403, `upstream_blocked` 403, `upstream_error` 502.
 
@@ -320,7 +322,7 @@ Runs at start and every `PA_SWEEP_INTERVAL` (1h). Each step in its own transacti
 | Sessions | delete expired sessions |
 | Backup | every `PA_BACKUP_INTERVAL` (6h): `VACUUM INTO` temp file, `Put` to `backups/`, keep newest `PA_BACKUP_KEEP` (14) |
 
-- `last_viewed_at` written at most once per hour per page (in-memory throttle), on any 200 from `/embed/`.
+- `last_viewed_at` written at most once per hour per page (in-memory throttle), on a 200 that serves a page's HTML document from `/embed/` (not sub-files, not `_pa=preview`).
 - Restore clears `trashed_at`/`trash_reason`; if reason was `expired`, also clears `expires_at`; if reason was `idle`, also sets `last_viewed_at = now` (D29), so the idle clock restarts.
 - `pa publish --expire never` sets `expires_at=NULL` and `idle_exempt=1`.
 
@@ -649,7 +651,7 @@ Order: M1 then M2; M3 can run beside M2. M4 needs M1-M3. M5 and M7 need M4. M6 n
 
 | # | Task | Depends | Done when |
 |---|---|---|---|
-| T24 | Gallery part 1: layout, login/logout, list with search/tag/account filters (title and tags, no previews), embedded assets, CSP | T8,T11 | handler tests; screenshot |
+| T24 | Gallery part 1: layout, login/logout, list with search/tag/account filters (card grid with previews, D37), embedded assets, CSP | T8,T11 | handler tests; screenshot |
 | T25 | Gallery part 2: details page (versions, rollback, share, expiry, tags), trash, tokens pages | T24 | handler tests; screenshots |
 
 ### M4 Page runtime: live update, view counts, expiring link (4)

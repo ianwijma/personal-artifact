@@ -1,95 +1,105 @@
 {{define "details"}}{{template "head" .}}
 {{$p := .P}}{{$api := printf "/api/v1/pages/%s" (path $p.Slug)}}
-<p><a href="/">&larr; Pages</a></p>
+<p><a class="back" href="/">&larr; Pages</a></p>
+<section class="hero">
 <h1>{{$p.Title}}</h1>
-<p><code>{{$p.Slug}}</code> &middot; version {{$p.Version}} &middot; account {{$p.Account}} &middot; updated {{short $p.UpdatedAt}}</p>
+<div class="facts"><span class="pill"><code>{{$p.Slug}}</code></span><span class="pill">version <b>{{$p.Version}}</b></span><span class="pill">account <b>{{$p.Account}}</b></span><span class="pill">updated <b>{{short $p.UpdatedAt}}</b></span><span class="pill ac">{{$p.ShareMode}}</span></div>
+{{if not $p.TrashedAt}}<div class="hacts"><a class="btn p" href="/page/{{path $p.Slug}}">Open page</a><a class="btn" href="/page/{{path $p.Slug}}?comments=1">Review and comment</a><a class="btn" href="/embed/{{path $p.Slug}}/?_pa=print" target="_blank" rel="noopener">Print / save as PDF</a></div>{{end}}
+</section>
 
 {{if $p.TrashedAt}}
-<section>
+<section class="panel">
 <h2>In trash</h2>
 <p>Trashed {{short (deref $p.TrashedAt)}}{{if $p.TrashReason}} ({{$p.TrashReason}}){{end}}.</p>
-<button type="button" data-api="{{$api}}/restore" data-method="POST">Restore</button>
-<button type="button" data-api="{{$api}}?purge=true" data-method="DELETE" data-redirect="/trash" data-confirm="Delete {{$p.Slug}} for good?">Purge</button>
+<div class="f">
+<button type="button" class="p" data-api="{{$api}}/restore" data-method="POST">Restore</button>
+<button type="button" class="bad" data-api="{{$api}}?purge=true" data-method="DELETE" data-redirect="/trash" data-confirm="Delete {{$p.Slug}} for good?">Purge</button>
+</div>
 </section>
 {{else}}
-<p><a href="/page/{{path $p.Slug}}">Open page</a> &middot; <a href="/page/{{path $p.Slug}}?comments=1">Review and comment</a> &middot; <a href="/embed/{{path $p.Slug}}/?_pa=print" target="_blank" rel="noopener">Print / save as PDF</a></p>
 
-<section>
+<div class="cols">
+<div class="col">
+<section class="panel">
 <h2>Title</h2>
-<form data-api="{{$api}}" data-method="PATCH">
+<form class="f" data-api="{{$api}}" data-method="PATCH">
 <input type="text" name="title" value="{{$p.Title}}" maxlength="200" required>
-<button type="submit">Save title</button>
+<button type="submit" class="p">Save title</button>
 </form>
 </section>
 
-<section>
+<section class="panel">
 <h2>Tags</h2>
-<form data-api="{{$api}}" data-method="PATCH">
+<form class="f" data-api="{{$api}}" data-method="PATCH">
 <input type="text" name="tags" data-list value="{{join $p.Tags ", "}}" placeholder="comma separated, e.g. report, q3">
-<button type="submit">Save tags</button>
+<button type="submit" class="p">Save tags</button>
 </form>
 </section>
 
-<section>
+<section class="panel">
 <h2>Expiry</h2>
-<p>{{if $p.ExpiresAt}}Expires {{short (deref $p.ExpiresAt)}}.{{else}}Never expires.{{end}}</p>
-<form data-api="{{$api}}" data-method="PATCH">
+<p>{{if $p.ExpiresAt}}Expires <b>{{short (deref $p.ExpiresAt)}}</b>.{{else}}Never expires.{{end}}</p>
+<form class="f" data-api="{{$api}}" data-method="PATCH">
 <input type="text" name="expires_at" data-null-empty placeholder="7d or 2030-01-01T00:00:00Z (empty = never)">
-<button type="submit">Set expiry</button>
+<button type="submit" class="p">Set expiry</button>
 </form>
 </section>
+</div>
 
-<section>
+<section class="panel">
 <h2>Sharing</h2>
 <form data-api="{{$api}}/share" data-method="PUT">
 <select name="mode">
 {{range $m := modes}}<option value="{{$m}}"{{if eq $m $p.ShareMode}} selected{{end}}>{{$m}}</option>{{end}}
 </select>
 <input type="password" name="password" data-skip-empty placeholder="password (password mode)" autocomplete="new-password">
-<label><input type="checkbox" name="rotate"> Rotate (invalidate old links and grants)</label>
-<label><input type="checkbox" name="viewer_comments"{{if $p.ViewerComments}} checked{{end}}> Viewers can comment (link, password, public)</label>
-<button type="submit">Save sharing</button>
+<label class="chk"><input type="checkbox" name="rotate"><span>Rotate<small>Invalidate old links and grants</small></span></label>
+<label class="chk"><input type="checkbox" name="viewer_comments"{{if $p.ViewerComments}} checked{{end}}><span>Viewers can comment<small>Link, password, public</small></span></label>
+<button type="submit" class="p">Save sharing</button>
 </form>
-{{if $p.SecretURL}}<p>Secret link: <code>{{$p.SecretURL}}</code></p>
-<p>{{if $p.ShareExpiresAt}}Link expires {{short (deref $p.ShareExpiresAt)}}.{{else}}Link never expires.{{end}}</p>
-<form data-api="{{$api}}/share" data-method="PUT">
+{{if $p.SecretURL}}<div class="sep"></div>
+<p>Secret link</p>
+<div class="link"><code>{{$p.SecretURL}}</code></div>
+<p>{{if $p.ShareExpiresAt}}Link expires <b>{{short (deref $p.ShareExpiresAt)}}</b>.{{else}}Link never expires.{{end}}</p>
+<form class="f" data-api="{{$api}}/share" data-method="PUT">
 <input type="hidden" name="mode" value="link">
 <input type="text" name="expire" data-null-empty placeholder="7d or 2030-01-01T00:00:00Z (empty = never)">
-<button type="submit">Set link expiry</button>
+<button type="submit" class="p">Set link expiry</button>
 </form>{{end}}
 </section>
+</div>
 {{end}}
 
-<section>
+<section class="panel">
 <h2>Versions</h2>
 <table>
 <thead><tr><th>#</th><th>Kind</th><th>Files</th><th>Size</th><th>Account</th><th>Created</th><th></th></tr></thead>
 <tbody>
 {{range .Versions}}
-<tr>
-<td>{{.Number}}{{if .Current}} (current){{end}}</td>
+<tr{{if .Current}} class="cur"{{end}}>
+<td>{{.Number}}{{if .Current}} <span class="tag">current</span>{{end}}</td>
 <td>{{.Kind}}</td>
 <td>{{.FileCount}}</td>
 <td>{{.SizeBytes}} B</td>
 <td>{{.Account}}</td>
 <td>{{short .CreatedAt}}</td>
-<td>{{if and (not .Current) (not $p.TrashedAt)}}<button type="button" data-api="{{$api}}/rollback" data-method="POST" data-body="{{rollback .Number}}" data-confirm="Roll back to version {{.Number}}? This makes a new version.">Roll back</button>{{end}}</td>
+<td>{{if and (not .Current) (not $p.TrashedAt)}}<button type="button" class="sm" data-api="{{$api}}/rollback" data-method="POST" data-body="{{rollback .Number}}" data-confirm="Roll back to version {{.Number}}? This makes a new version.">Roll back</button>{{end}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 {{if and (not $p.TrashedAt) (gt (len .Versions) 1)}}
-<form method="get" action="/compare/{{path $p.Slug}}" target="_blank">
+<form class="cmp" method="get" action="/compare/{{path $p.Slug}}" target="_blank">
 Compare
 <select name="a">{{range .Versions}}<option value="{{.Number}}"{{if eq .Number (previous $p.Version)}} selected{{end}}>v{{.Number}}</option>{{end}}</select>
 to
 <select name="b">{{range .Versions}}<option value="{{.Number}}"{{if eq .Number $p.Version}} selected{{end}}>v{{.Number}}</option>{{end}}</select>
-<button type="submit">Compare</button>
+<button type="submit" class="sm">Compare</button>
 </form>
 {{end}}
 </section>
 
-<section>
+<section class="panel">
 <h2>Data</h2>
 {{if .Data}}
 <table>
@@ -100,19 +110,20 @@ to
 <td><code>{{.Key}}</code></td>
 <td><code>{{printf "%s" .Value}}</code></td>
 <td>{{short .UpdatedAt}}</td>
-<td><button type="button" data-api="{{$api}}/data/{{path .Key}}" data-method="DELETE" data-confirm="Delete key {{.Key}}?">Delete</button></td>
+<td><button type="button" class="sm bad" data-api="{{$api}}/data/{{path .Key}}" data-method="DELETE" data-confirm="Delete key {{.Key}}?">Delete</button></td>
 </tr>
 {{end}}
 </tbody>
 </table>
-<button type="button" data-api="{{$api}}/data" data-method="DELETE" data-confirm="Delete all data of {{$p.Slug}}?">Clear all</button>
+<p class="clear"><button type="button" class="sm bad" data-api="{{$api}}/data" data-method="DELETE" data-confirm="Delete all data of {{$p.Slug}}?">Clear all</button></p>
 {{else}}<p>No data stored by the page.</p>{{end}}
 </section>
 
 {{if not $p.TrashedAt}}
-<section>
-<h2>Danger</h2>
-<button type="button" data-api="{{$api}}" data-method="DELETE" data-redirect="/" data-confirm="Move {{$p.Slug}} to the trash?">Move to trash</button>
+<section class="panel danger">
+<h2>Danger zone</h2>
+<div class="f"><p>Moves this page to the trash. You can restore it later.</p>
+<button type="button" class="bad" data-api="{{$api}}" data-method="DELETE" data-redirect="/" data-confirm="Move {{$p.Slug}} to the trash?">Move to trash</button></div>
 </section>
 {{end}}
 {{template "foot" .}}{{end}}

@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Personal Artifacts</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
 </head>
-<body>
-<header>
-<strong>Personal Artifacts</strong>
+<body class="app">
+<aside>
+<div class="brand"><img class="logo" src="/static/icon.svg" alt="">Personal Artifacts</div>
 <nav>
-<a href="/"{{if eq .Nav "pages"}} class="on"{{end}}>Pages</a>
-<a href="/trash"{{if eq .Nav "trash"}} class="on"{{end}}>Trash</a>
-<a href="/tokens"{{if eq .Nav "tokens"}} class="on"{{end}}>Tokens</a>
-<a href="/secrets"{{if eq .Nav "secrets"}} class="on"{{end}}>Secrets</a>
+<a href="/"{{if eq .Nav "pages"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>Pages</a>
+<a href="/trash"{{if eq .Nav "trash"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Trash</a>
+<a href="/tokens"{{if eq .Nav "tokens"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></svg>Tokens</a>
+<a href="/secrets"{{if eq .Nav "secrets"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Secrets</a>
 </nav>
-<form method="post" action="/logout"><button type="submit">Log out</button></form>
-</header>
+<form class="foot" method="post" action="/logout"><button type="submit">Log out</button></form>
+</aside>
 <main{{if .Wide}} class="wide"{{end}}>
 <p id="msg" role="alert"></p>
 {{end}}

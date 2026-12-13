@@ -190,6 +190,15 @@ func TestListFiltersAndHeaders(t *testing.T) {
 		t.Errorf("inline script or style in list page")
 	}
 
+	for _, want := range []string{
+		`<iframe sandbox src="/embed/alpha-page/?_pa=preview" loading="lazy"`,
+		`href="/details/alpha-page"`, `href="/page/alpha-page"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("card lacks %q", want)
+		}
+	}
+
 	_, body = e.get(c, "/?q=alpha")
 	if !strings.Contains(body, "Alpha Report") || strings.Contains(body, "Beta Notes") {
 		t.Errorf("q filter: %q", body)
@@ -288,8 +297,8 @@ func TestDetailsTrashRestore(t *testing.T) {
 	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "Link expires") {
 		t.Errorf("link expiry not shown")
 	}
-	if _, body = e.get(c, "/?sort=views"); !strings.Contains(body, "<th>Views</th>") {
-		t.Errorf("views column missing: %q", body)
+	if _, body = e.get(c, "/?sort=views"); !strings.Contains(body, `class="card"`) || !strings.Contains(body, "views (") {
+		t.Errorf("card with views missing: %q", body)
 	}
 
 	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "No data stored") {

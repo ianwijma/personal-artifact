@@ -1,24 +1,26 @@
 {{define "tokens"}}{{template "head" .}}
 <h1>Tokens</h1>
-<form data-api="/api/v1/tokens" data-method="POST" data-show="token">
+<p class="sub">API tokens for the pa CLI and scripts</p>
+<section class="panel">
+<h2>Create token</h2>
+<form class="create" data-api="/api/v1/tokens" data-method="POST" data-show="token">
 <label>Label <input type="text" name="label" maxlength="64" required></label>
-<button type="submit">Create token</button>
+<button type="submit" class="p">Create token</button>
 </form>
-<p id="out" class="secret" hidden></p>
+<p id="out" class="reveal secret" hidden></p>
+</section>
 {{if .Tokens}}
-<table>
-<thead><tr><th>Label</th><th>Prefix</th><th>Created</th><th>Last used</th><th></th></tr></thead>
-<tbody>
+<div class="list">
 {{range .Tokens}}
-<tr>
-<td>{{.Label}}</td>
-<td><code>{{.Prefix}}</code></td>
-<td>{{short .CreatedAt}}</td>
-<td>{{if .LastUsedAt}}{{short (deref .LastUsedAt)}}{{else}}never{{end}}</td>
-<td>{{if .RevokedAt}}revoked{{else}}<button type="button" data-api="/api/v1/tokens/{{.ID}}" data-method="DELETE" data-confirm="Revoke token {{.Label}}?">Revoke</button>{{end}}</td>
-</tr>
+<div class="row{{if .RevokedAt}} rev{{end}}">
+<div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></svg></div>
+<div class="info">
+<b>{{.Label}}</b> <code>{{.Prefix}}</code>
+<div class="meta"><span>Created {{short .CreatedAt}}</span><span>Last used {{if .LastUsedAt}}{{short (deref .LastUsedAt)}}{{else}}never{{end}}</span></div>
+</div>
+{{if .RevokedAt}}<span class="st">revoked</span>{{else}}<button type="button" class="bad" data-api="/api/v1/tokens/{{.ID}}" data-method="DELETE" data-confirm="Revoke token {{.Label}}?">Revoke</button>{{end}}
+</div>
 {{end}}
-</tbody>
-</table>
-{{else}}<p>No tokens.</p>{{end}}
+</div>
+{{else}}<p class="empty">No tokens.</p>{{end}}
 {{template "foot" .}}{{end}}

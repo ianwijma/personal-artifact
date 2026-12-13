@@ -1,39 +1,35 @@
 {{define "list"}}{{template "head" .}}
 <h1>Pages</h1>
 <form method="get" action="/" class="filters">
-<input type="search" name="q" value="{{.Q}}" placeholder="Search title, id, tags">
-<input type="text" name="tag" value="{{.Tag}}" placeholder="Tag">
-<select name="account">
+<input type="search" name="q" value="{{.Q}}" placeholder="Search title, id, tags" aria-label="Search">
+<input type="text" name="tag" value="{{.Tag}}" placeholder="Tag" aria-label="Tag">
+<select name="account" aria-label="Account">
 <option value="">All accounts</option>
 {{$a := .Account}}{{range .Accounts}}<option value="{{.}}"{{if eq . $a}} selected{{end}}>{{.}}</option>{{end}}
 </select>
-<select name="sort">
+<select name="sort" aria-label="Sort">
 <option value="">Sort: updated</option>
 <option value="views"{{if eq .Sort "views"}} selected{{end}}>Sort: views</option>
 <option value="viewed"{{if eq .Sort "viewed"}} selected{{end}}>Sort: last viewed</option>
 </select>
-<button type="submit">Filter</button>
-<a href="/">Reset</a>
+<button type="submit" class="p">Filter</button>
+<a class="reset" href="/">Reset</a>
 </form>
 {{if .Pages}}
-<table>
-<thead><tr><th>Title</th><th>Slug</th><th>Tags</th><th>Account</th><th>Share</th><th>Views</th><th>Last viewed</th><th>Updated</th><th></th></tr></thead>
-<tbody>
+<div class="grid">
 {{range .Pages}}
-<tr>
-<td><a href="/details/{{path .Slug}}">{{.Title}}</a></td>
-<td><code>{{.Slug}}</code></td>
-<td>{{range .Tags}}<a class="tag" href="/?tag={{.}}">{{.}}</a> {{end}}</td>
-<td>{{.Account}}</td>
-<td>{{.ShareMode}}</td>
-<td>{{.ViewsTotal}} <small>({{.Views30d}} in 30d)</small></td>
-<td>{{if .LastViewedAt}}{{short (deref .LastViewedAt)}}{{else}}-{{end}}</td>
-<td>{{short .UpdatedAt}}</td>
-<td><a href="/page/{{path .Slug}}">Open</a></td>
-</tr>
+<article class="card">
+<div class="thumb"><iframe sandbox src="/embed/{{path .Slug}}/?_pa=preview" loading="lazy" tabindex="-1" aria-hidden="true" title=""></iframe></div>
+<div class="body">
+<h3><a href="/page/{{path .Slug}}">{{.Title}}</a></h3>
+<div class="meta"><span><b>{{.ViewsTotal}}</b> views ({{.Views30d}} in 30d)</span><span>Updated {{short .UpdatedAt}}</span><span>v{{.Version}}</span><span class="share">{{.ShareMode}}</span></div>
+<div class="meta small"><code>{{.Slug}}</code><span>{{.Account}}</span><span>Viewed {{if .LastViewedAt}}{{short (deref .LastViewedAt)}}{{else}}never{{end}}</span></div>
+<div class="tags">{{range .Tags}}<a class="tag" href="/?tag={{.}}">{{.}}</a>{{end}}</div>
+<div class="acts"><a class="btn p" href="/page/{{path .Slug}}">Open page</a><a class="btn" href="/details/{{path .Slug}}">Settings</a></div>
+</div>
+</article>
 {{end}}
-</tbody>
-</table>
-{{if .Next}}<p><a href="{{.Next}}">Next</a></p>{{end}}
-{{else}}<p>No pages.</p>{{end}}
+</div>
+{{if .Next}}<p class="pager"><a class="btn" href="{{.Next}}">Next</a></p>{{end}}
+{{else}}<p class="empty">No pages.</p>{{end}}
 {{template "foot" .}}{{end}}
