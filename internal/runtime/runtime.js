@@ -4,6 +4,18 @@
   var el = document.currentScript;
   if (!el || window.pa) return;
 
+  // Workaround for brave-browser #62629: in opaque-origin documents Brave iOS wraps
+  // fetch and never answers for string/Request input. URL objects are not intercepted.
+  var nativeFetch = window.fetch;
+  if (typeof nativeFetch === 'function') {
+    window.fetch = function (input, init) {
+      if (typeof input === 'string') {
+        try { input = new URL(input, document.baseURI); } catch (e) { /* invalid: same rejection as before */ }
+      }
+      return nativeFetch.call(this, input, init);
+    };
+  }
+
   var page = el.getAttribute('data-pa-page');
   var version = parseInt(el.getAttribute('data-pa-version'), 10);
   var current = el.getAttribute('data-pa-current') === 'true';
