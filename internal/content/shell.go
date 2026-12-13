@@ -13,7 +13,7 @@ import (
 )
 
 // ShellVersion names the embedded shell.js and shell.css; bump it when either changes.
-const ShellVersion = "4"
+const ShellVersion = "5"
 
 // Shell asset paths (served like the print assets).
 const (

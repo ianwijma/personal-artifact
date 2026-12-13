@@ -7,6 +7,13 @@
   --acc: #7aa2ff;
   --bad: #ff8a8a;
   --bar: 44px;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  /* visual viewport (shell.js keeps these current; they shrink when the keyboard opens) */
+  --vvh: 100dvh;
+  --vvt: 0px;
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -24,12 +31,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 /* bar */
 .bar {
-  flex: none; height: var(--bar); background: var(--bg); color: var(--fg);
-  display: flex; align-items: center; gap: 4px; padding: 0 12px;
+  flex: none; height: calc(var(--bar) + var(--sat)); background: var(--bg); color: var(--fg);
+  display: flex; align-items: center; gap: 4px; padding: var(--sat) max(12px, var(--sar)) 0 max(12px, var(--sal));
   border-bottom: 1px solid #000; position: relative; z-index: 5;
 }
 .bar .t { font-weight: 600; font-size: 15px; margin: 0 8px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ver { font-size: 12px; color: var(--mut); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+button.ver { background: none; line-height: inherit; cursor: pointer; position: relative; }
+.ver svg.i, .badge, .cform .pri svg.i { display: none; }
+.bar .mo { display: none; }
 .sp { flex: 1; }
 .sep { width: 1px; height: 20px; background: var(--line); margin: 0 8px; flex: none; }
 .act { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; white-space: nowrap; }
@@ -37,9 +47,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .act:hover, .mi:hover { background: #2a3040; }
 
 /* stage */
-#stage { position: relative; flex: 1; min-height: 0; display: flex; }
+/* safe areas (notch, home indicator): the page sits inside them; the insets are 0 on desktop */
+#stage { position: relative; flex: 1; min-height: 0; display: flex; padding: 0 var(--sar) var(--sab) var(--sal); }
 #frame { flex: 1; min-width: 0; height: 100%; border: 0; background: #fff; display: block; }
-body.full #stage { position: fixed; inset: 0; }
+body.full #stage { position: fixed; inset: 0; padding-top: var(--sat); }
 
 /* full page menu */
 .rb {
@@ -58,6 +69,7 @@ body.full #stage { position: fixed; inset: 0; }
 .mi svg.i { width: 18px; height: 18px; }
 .mi.sw { background: #2a3040; }
 .hr { height: 1px; background: var(--line); margin: 4px 0; }
+.ml { display: none; padding: 6px 10px 2px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
 
 /* comments panel */
 .panel {
@@ -119,10 +131,100 @@ select { width: auto; }
 }
 .toast.bad { color: var(--bad); }
 
+/* "Comment on selection" bar (touch: the runtime posts the selection, D36) */
+.selbar {
+  position: fixed; left: 0; right: 0; top: calc(var(--vvt) + var(--vvh)); transform: translateY(-100%); z-index: 12;
+  display: flex; align-items: center; gap: 12px; background: var(--bg); color: var(--fg);
+  padding: 10px max(12px, var(--sar)) calc(10px + var(--sab)) max(12px, var(--sal)); border-top: 1px solid #000;
+  box-shadow: 0 -6px 20px rgba(0,0,0,.35);
+}
+.selbar .sq { flex: 1; min-width: 0; border-left: 3px solid var(--acc); padding-left: 8px; display: flex; flex-direction: column; }
+.selbar small { color: var(--mut); font-size: 12px; }
+.selbar .sq span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mut); font-size: 13px; }
+.selbar .pri { min-height: 48px; padding: 0 16px; flex: none; }
+
+/* phones: top bar with overflow menu, bottom sheets, 44px targets, 16px inputs, safe areas */
 @media (max-width: 700px) {
-  .bar .act span, .bar .act.own span { display: none; }
-  .bar .act { padding: 0 8px; }
-  .bar .ver { display: none; }
-  .panel { position: fixed; inset: var(--bar) 0 0 0; width: auto; border-left: 0; }
-  body.full .panel { inset: 0; }
+  :root { --bar: 48px; }
+  .dm, .bar .sep, .bar .sp { display: none !important; }
+  .bar .mo { display: flex; }
+  .bar { gap: 0; }
+  .bar .act { width: 44px; height: 44px; padding: 0; justify-content: center; flex: none; }
+  .bar .act span { display: none; }
+  .bar .act svg.i { width: 20px; height: 20px; }
+  .bar .t { flex: 1; margin: 0 6px; }
+  .bar .ver { flex: none; margin-right: 4px; }
+  button.ver { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
+  button.ver::after { content: ""; position: absolute; inset: -10px -8px; }
+  .ver svg.i { display: block; width: 14px; height: 14px; }
+  .bar .act { position: relative; }
+  .badge {
+    display: block; position: absolute; top: 4px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+    background: var(--acc); color: #0c1220; font: 700 10px/16px Inter, system-ui, sans-serif; text-align: center;
+  }
+  .ml { display: block; }
+
+  .rb { width: 44px; height: 44px; top: calc(var(--sat) + 6px); right: max(8px, var(--sar)); }
+  .rb svg.i { width: 20px; height: 20px; }
+  .menu, body.full .menu {
+    top: calc(var(--sat) + var(--bar)); right: max(8px, var(--sar));
+    width: min(280px, calc(100vw - 16px)); max-height: calc(var(--vvh) - var(--bar) - var(--sat) - 16px); overflow-y: auto;
+  }
+  body.full .menu { top: calc(var(--sat) + 56px); }
+  .mi { height: 48px; }
+
+  /* comments: bottom sheet above the keyboard, composer collapsed until tapped (D35) */
+  body { --sheet: calc(var(--vvh) * .6); }
+  body.composing { --sheet: calc(var(--vvh) - 60px - var(--sat)); }
+  .panel, body.framed .panel, body.full .panel {
+    position: fixed; left: 0; right: 0; bottom: auto; width: auto; border-left: 0;
+    padding: 0 var(--sar) 0 var(--sal);
+    height: var(--sheet); top: calc(var(--vvt) + var(--vvh) - var(--sheet));
+    border-radius: 16px 16px 0 0; border-top: 1px solid #000; box-shadow: 0 -8px 24px rgba(0,0,0,.4);
+  }
+  /* drag handle (visual only) */
+  .panel::before, .pop::before {
+    content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px;
+    border-radius: 2px; background: #4a5164; pointer-events: none;
+  }
+  /* "Comment on selection" bar rides on top of the open sheet, never over the composer */
+  body.with-panel .selbar { top: calc(var(--vvt) + var(--vvh) - var(--sheet)); padding-bottom: 10px; }
+  body.composing .selbar { display: none; }
+  body.full .panel .ph { padding-right: 12px; }
+  .ph { padding: 12px 4px 4px 16px; min-height: 56px; }
+  .x { padding: 11px; }
+  .x svg.i { width: 22px; height: 22px; }
+  .clist { padding: 4px 16px; }
+  .lnk { min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px; }
+  .acts { gap: 4px; margin: 0 0 0 -6px; } /* the 6px of tap padding sits outside the text edge */
+  .cform {
+    display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+    padding: 10px 12px calc(10px + var(--sab));
+  }
+  .kb .cform { padding-bottom: 10px; }
+  .cform > * { grid-column: 1 / -1; }
+  .cform textarea { order: 1; min-height: 96px; resize: none; }
+  .cform input[type=text] { order: 2; grid-column: 1; }
+  .cform .pri { order: 2; grid-column: 2; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .cform .pri svg.i { display: block; width: 18px; height: 18px; }
+  /* collapsed: one line, textarea + send icon only */
+  .cform:not(.open) > :not(textarea):not(.pri) { display: none; }
+  .cform:not(.open) textarea { grid-column: 1; order: 1; min-height: 48px; height: 48px; resize: none; }
+  .cform:not(.open) .pri { grid-column: 2; order: 1; width: 48px; height: 48px; padding: 0; }
+  .cform:not(.open) .pri span { display: none; }
+  input[type=text], input[type=password], textarea, select { font-size: 16px; min-height: 44px; padding: 8px 12px; }
+  .pri, .acts button:not(.lnk):not(.pri) { min-height: 44px; padding: 0 16px; }
+
+  /* share / versions: bottom sheets too */
+  .pop, body.full .pop {
+    position: fixed; left: 0; right: 0; top: calc(var(--vvt) + var(--vvh)); transform: translateY(-100%);
+    width: auto; max-width: none; max-height: calc(var(--vvh) * .85); border-radius: 16px 16px 0 0;
+    padding: 0 var(--sar) var(--sab) var(--sal); z-index: 15;
+  }
+  .pop .ph { padding-top: 16px; }
+  .pop .ph { border-bottom: 1px solid var(--line); }
+  .pop .row { min-height: 44px; }
+  .pop input[type=radio], .pop input[type=checkbox] { width: 22px; height: 22px; }
+  .vr { min-height: 48px; }
+  .toast { top: calc(var(--sat) + var(--bar) + 8px); bottom: auto; }
 }

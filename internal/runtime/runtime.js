@@ -251,7 +251,17 @@
 
   // selectionButton: a small "Comment" button (shadow DOM) next to the selected
   // text; pick(anchor) runs when it is clicked.
-  function selectionButton(pick) {
+  // With onTouch given and a touch screen (coarse pointer), no button is drawn (it would sit
+  // under the native selection menu): onTouch(anchor or null) reports the selection instead.
+  function selectionButton(pick, onTouch) {
+    if (onTouch && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      var t = null;
+      document.addEventListener('selectionchange', function () {
+        clearTimeout(t);
+        t = setTimeout(function () { onTouch(anchorFromSelection()); }, 150);
+      });
+      return;
+    }
     var host = document.createElement('div');
     host.setAttribute('data-pa-host', '');
     host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;display:none';
@@ -295,6 +305,8 @@
         selecting = true;
         selectionButton(function (anchor) {
           window.parent.postMessage({ type: 'pa:select', anchor: anchor }, rt.origin);
+        }, function (anchor) {
+          window.parent.postMessage({ type: 'pa:selection', anchor: anchor }, rt.origin);
         });
       }
       if (on) return;
