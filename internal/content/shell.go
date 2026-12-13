@@ -8,22 +8,21 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ianwijma/personal-artifact/internal/asset"
 	"github.com/ianwijma/personal-artifact/internal/db"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
-// ShellVersion names the embedded shell.js and shell.css; bump it when either changes.
-const ShellVersion = "5"
-
-// Shell asset paths (served like the print assets).
-const (
-	ShellJSPath   = "/_pa/assets/shell-" + ShellVersion + ".js"
-	ShellCSSPath  = "/_pa/assets/shell-" + ShellVersion + ".css"
-	ShellIconPath = "/_pa/assets/icon-" + ShellVersion + ".svg"
-)
-
 //go:embed shell/shell.html shell/shell.js shell/shell.css shell/icon.svg
 var shellFS embed.FS
+
+// Shell asset paths (served like the print assets). The names carry a hash of
+// the file's content (D40).
+var (
+	ShellJSPath   = "/_pa/assets/" + asset.Name("shell.js", shellAsset("shell.js"))
+	ShellCSSPath  = "/_pa/assets/" + asset.Name("shell.css", shellAsset("shell.css"))
+	ShellIconPath = "/_pa/assets/" + asset.Name("icon.svg", shellAsset("icon.svg"))
+)
 
 func shellAsset(name string) []byte {
 	b, err := shellFS.ReadFile("shell/" + name)

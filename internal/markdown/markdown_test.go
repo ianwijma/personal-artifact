@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -67,8 +68,34 @@ func TestHandler(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, AssetPrefix+"nope.js", nil))
-	if rec.Code != 404 {
-		t.Fatalf("want 404 got %d", rec.Code)
+	if rec.Code != 404 || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("want 404, no-store; got %d %q", rec.Code, rec.Header().Get("Cache-Control"))
+	}
+
+	// A stored page links the plain names; Links swaps in the hashed ones,
+	// which are served as immutable. The plain names are never cached blind.
+	page, _ := Render([]byte("# Hi\n"))
+	hashed := regexp.MustCompile(`"/_pa/assets/((?:markdown|chroma)-[0-9a-f]{12}\.css)"`)
+	if hashed.Match(page.HTML) {
+		t.Fatal("stored HTML must link the plain names")
+	}
+	found := hashed.FindAllStringSubmatch(string(Links(page.HTML)), -1)
+	if len(found) != 2 {
+		t.Fatalf("Links: %d hashed stylesheets, want 2", len(found))
+	}
+	for _, m := range found {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, AssetPrefix+m[1], nil))
+		if rec.Code != 200 || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+			t.Fatalf("%s: %d %q", m[1], rec.Code, rec.Header().Get("Cache-Control"))
+		}
+	}
+	for _, name := range []string{"markdown.css", "chroma.css"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, AssetPrefix+name, nil))
+		if cc := rec.Header().Get("Cache-Control"); cc != "public, no-cache" || rec.Header().Get("ETag") == "" {
+			t.Fatalf("%s: Cache-Control %q", name, cc)
+		}
 	}
 	css, _ := Asset("chroma.css")
 	if !strings.Contains(string(css), "prefers-color-scheme: dark") || !strings.Contains(string(css), ".chroma") {

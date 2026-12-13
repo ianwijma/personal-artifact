@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Personal Artifacts</title>
-<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/app.js" defer></script>
+<link rel="icon" href="{{static "icon.svg"}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{static "style.css"}}">
+<script src="{{static "app.js"}}" defer></script>
 </head>
 <body class="app">
 <aside>
-<div class="brand"><img class="logo" src="/static/icon.svg" alt="">Personal Artifacts</div>
+<div class="brand"><img class="logo" src="{{static "icon.svg"}}" width="28" height="28" alt="">Personal Artifacts</div>
 <nav>
 <a href="/"{{if eq .Nav "pages"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>Pages</a>
 <a href="/trash"{{if eq .Nav "trash"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Trash</a>

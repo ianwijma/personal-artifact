@@ -10,6 +10,7 @@ import (
 
 	_ "embed"
 
+	"github.com/ianwijma/personal-artifact/internal/asset"
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/db"
 )
@@ -20,11 +21,10 @@ var cssData []byte
 //go:embed diff.js
 var jsData []byte
 
-// Asset paths (versioned: bump AssetVersion when diff.css or diff.js change).
-const (
-	AssetVersion = "1"
-	CSSPath      = "/_pa/assets/diff-" + AssetVersion + ".css"
-	JSPath       = "/_pa/assets/diff-" + AssetVersion + ".js"
+// Asset paths. The names carry a hash of the file's content (D40).
+var (
+	CSSPath = "/_pa/assets/" + asset.Name("diff.css", cssData)
+	JSPath  = "/_pa/assets/" + asset.Name("diff.js", jsData)
 )
 
 // CSS and JS return the embedded compare view assets.

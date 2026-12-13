@@ -13,6 +13,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/auth"
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/markdown"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
@@ -435,7 +436,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 				Comments: p.ViewerComments,
 			})
 		}
-		body = runtime.Inject(body, tags)
+		body = runtime.Inject(markdown.Links(body), tags)
 		h.Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(status)
 		if r.Method != http.MethodHead {
