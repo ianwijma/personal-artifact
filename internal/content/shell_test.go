@@ -53,6 +53,30 @@ func TestShellActions(t *testing.T) {
 	}
 }
 
+// D34-D36: phone markup. Same actions in the overflow menu as on the bar, a tappable version
+// pill for the owner, the selection bar when comments are on, safe-area viewport.
+func TestShellMobile(t *testing.T) {
+	e := newEnv(t, nil)
+	e.seed("x", db.SharePublic, map[string]string{"index.html": "x"})
+	owner := e.get("/page/x", e.owner).Body.String()
+	for _, want := range []string{
+		`viewport-fit=cover`, `interactive-widget=resizes-content`,
+		`id="menu-btn"`, `id="act-ver"`, `id="selbar"`,
+		`data-do="act-embed"`, `data-do="act-share"`, `data-do="act-versions"`, `data-do="act-trash"`,
+		`id="menu" class="menu"`, `id="act-comments"`,
+	} {
+		if !strings.Contains(owner, want) {
+			t.Errorf("owner framed shell lacks %q", want)
+		}
+	}
+	// Viewer without comments: menu has the common actions only, no owner actions, no selection bar.
+	viewer := e.get("/page/x").Body.String()
+	if !strings.Contains(viewer, `id="menu-btn"`) || strings.Contains(viewer, `data-do="act-share"`) ||
+		strings.Contains(viewer, `id="selbar"`) || strings.Contains(viewer, `id="act-ver"`) {
+		t.Errorf("viewer shell mobile markup")
+	}
+}
+
 func TestShellFrameAndHeaders(t *testing.T) {
 	e := newEnv(t, nil)
 	p := e.seed("x", db.SharePublic, map[string]string{"index.html": "x", "about.html": "a"})

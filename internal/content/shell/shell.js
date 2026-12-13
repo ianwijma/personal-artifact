@@ -65,6 +65,21 @@
     }
   }
 
+  // Phones: keep --vvh/--vvt on the visual viewport so the sheets sit above the on-screen keyboard.
+  var phone = window.matchMedia('(max-width: 700px)');
+  var vv = window.visualViewport;
+  function syncViewport() {
+    var root = document.documentElement;
+    root.style.setProperty('--vvh', vv.height + 'px');
+    root.style.setProperty('--vvt', vv.offsetTop + 'px');
+    root.classList.toggle('kb', vv.height < window.innerHeight - 100);
+  }
+  if (vv) {
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    syncViewport();
+  }
+
   function shellURL(m, rest) { return '/' + m + '/' + encodeURIComponent(slug) + rest; }
 
   // ---- menu (full page) ----
@@ -72,34 +87,77 @@
   var menuBtn = $('menu-btn');
   function setMenu(open) {
     if (!menu) return;
+    var was = !menu.hidden;
     menu.hidden = !open;
     menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open && !was) {
+      var first = menu.querySelector('.mi');
+      if (first) first.focus();
+    } else if (!open && was && menu.contains(document.activeElement)) {
+      menuBtn.focus(); // focus goes back to the button that opened the menu
+    }
   }
   if (menu) {
     menuBtn.addEventListener('click', function (e) { e.stopPropagation(); closePops(); setMenu(menu.hidden); });
     menu.addEventListener('click', function (e) {
       if (e.target.closest && e.target.closest('.mi')) setMenu(false);
     });
+    menu.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      var items = Array.prototype.slice.call(menu.querySelectorAll('.mi'));
+      var i = items.indexOf(document.activeElement);
+      i = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
+      items[i].focus();
+      e.preventDefault();
+    });
   }
 
   // ---- popovers ----
   var pops = [$('share-pop'), $('versions-pop')].filter(Boolean);
+  var popOpener = {}; // pop id -> element that opened it (gets the focus back on close)
+  var popTrigger = { 'share-pop': 'act-share', 'versions-pop': 'act-versions' };
+  function setPop(p, open) {
+    var was = !p.hidden;
+    p.hidden = !open;
+    [popTrigger[p.id], p.id === 'versions-pop' ? 'act-ver' : null].forEach(function (id) {
+      var b = id && $(id);
+      if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    if (!open && was) {
+      var o = popOpener[p.id];
+      delete popOpener[p.id];
+      if (p.contains(document.activeElement) || document.activeElement === document.body) {
+        if (o && o.isConnected && o.offsetParent !== null) o.focus();
+        else if (menuBtn && menuBtn.offsetParent !== null) menuBtn.focus();
+      }
+    }
+  }
   function closePops(except) {
-    pops.forEach(function (p) { if (p !== except) p.hidden = true; });
+    pops.forEach(function (p) { if (p !== except) setPop(p, false); });
   }
   function togglePop(p, fill) {
     var open = p.hidden;
+    var from = document.activeElement;
+    if (from && menu && menu.contains(from)) from = menuBtn;
     closePops();
     setMenu(false);
-    if (open) { p.hidden = false; fill(p); } else { p.hidden = true; }
+    if (open && phone.matches) openPanel(false); // both are bottom sheets
+    if (open) {
+      popOpener[p.id] = from;
+      setPop(p, true);
+      fill(p);
+      p.tabIndex = -1;
+      var f = p.querySelector('button, input, select') || p;
+      f.focus();
+    } else setPop(p, false);
   }
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (menu && !menu.hidden && !menu.contains(t) && t !== menuBtn && !menuBtn.contains(t)) setMenu(false);
     pops.forEach(function (p) {
       if (p.hidden || p.contains(t)) return;
-      var a = t.closest && t.closest('#act-share, #act-versions');
-      if (!a) p.hidden = true;
+      var a = t.closest && t.closest('#act-share, #act-versions, #act-ver, [data-do]');
+      if (!a) setPop(p, false);
     });
   });
   // A click inside the frame does not reach this document: it blurs the window instead.
@@ -108,17 +166,19 @@
     setMenu(false);
     closePops();
   });
+  // Escape closes the top-most layer: a sheet, then the menu, then (phones) the comments sheet.
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
-    setMenu(false);
-    closePops();
+    if (pops.some(function (p) { return !p.hidden; })) { closePops(); return; }
+    if (menu && !menu.hidden) { setMenu(false); return; }
+    if (phone.matches && panel && !panel.hidden) openPanel(false);
   });
 
   function popHead(p, title) {
     p.textContent = '';
     var h = el('div', '', 'ph');
     h.appendChild(el('b', title));
-    h.appendChild(btn('Close', function () { p.hidden = true; }, 'lnk'));
+    h.appendChild(btn('Close', function () { setPop(p, false); }, 'lnk'));
     p.appendChild(h);
   }
 
@@ -289,6 +349,12 @@
     if (!commentsOn) return Promise.resolve();
     return cReq('GET', listURL()).then(function (d) {
       comments = d.comments || [];
+      var cc = $('com-count');
+      if (cc) {
+        var n = comments.filter(function (c) { return !c.parent_id; }).length;
+        cc.textContent = n > 99 ? '99+' : String(n);
+        cc.hidden = !n;
+      }
       renderComments();
       sendAnchors();
     }).catch(fail);
@@ -388,11 +454,23 @@
     textEl.rows = 3;
     textEl.placeholder = 'Add a comment';
     formEl.appendChild(textEl);
-    var send = el('button', 'Send', 'pri');
+    var send = el('button', '', 'pri');
     send.type = 'submit';
+    send.setAttribute('aria-label', 'Send');
+    var ico = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    ico.setAttribute('class', 'i');
+    ico.setAttribute('viewBox', '0 0 24 24');
+    ico.setAttribute('aria-hidden', 'true');
+    var ip = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    ip.setAttribute('d', 'M21 3L3 10.5l7 3 3 7zM21 3L10 13.5');
+    ico.appendChild(ip);
+    send.appendChild(ico);
+    send.appendChild(el('span', 'Send'));
     formEl.appendChild(send);
     formEl.addEventListener('submit', function (e) {
       e.preventDefault();
+      // Phones, collapsed composer: the send icon just opens it.
+      if (phone.matches && !formEl.classList.contains('open') && !textEl.value) { textEl.focus(); return; }
       var data = { body: textEl.value };
       if (!owner) {
         data.name = nameEl.value.trim();
@@ -408,30 +486,98 @@
         textEl.value = '';
         pending = null;
         setReply(null);
+        if (phone.matches) {
+          if (formEl.contains(document.activeElement)) document.activeElement.blur();
+          setComposing(false);
+        }
         return loadComments();
       }).catch(fail);
     });
+    // Phones: the composer is one line until tapped (D35); no effect on desktop.
+    formEl.addEventListener('focusin', function () { setComposing(true); });
+    formEl.addEventListener('focusout', function () {
+      setTimeout(function () {
+        if (!formEl.contains(document.activeElement) && !textEl.value && !pending && !replyTo) setComposing(false);
+      }, 0);
+    });
     cBody.appendChild(formEl);
+  }
+
+  function setComposing(on) {
+    if (!formEl) return;
+    formEl.classList.toggle('open', on);
+    panel.classList.toggle('composing', on);
+    body.classList.toggle('composing', on);
   }
 
   function openPanel(open) {
     if (!panel) return;
     if (open === undefined) open = panel.hidden;
+    var was = !panel.hidden;
     panel.hidden = !open;
     body.classList.toggle('with-panel', open);
+    var cb = $('act-comments');
+    if (cb) cb.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (!open) setComposing(false);
     clearInterval(poll);
     if (open) {
       closePops();
       if (!formEl) buildPanel();
       loadComments();
       poll = setInterval(loadComments, 10000);
+      if (!was && phone.matches) $('comments-close').focus();
+    } else if (was && phone.matches && panel.contains(document.activeElement) && cb && cb.offsetParent !== null) {
+      cb.focus();
     }
+    showSelBar();
   }
 
   function validAnchor(a) {
     return a && typeof a.path === 'string' && a.quote && typeof a.quote.exact === 'string' &&
       a.quote.exact.length > 0 && a.quote.exact.length <= 2000 &&
       typeof a.quote.prefix === 'string' && typeof a.quote.suffix === 'string';
+  }
+
+  function pickAnchor(a) {
+    openPanel(true);
+    pending = a;
+    setReply(null);
+    setComposing(true);
+    textEl.focus();
+  }
+
+  // ---- "Comment on selection" bar (touch, D36) ----
+  // On Android, touching the bar can clear the selection in the frame, so a `pa:selection null` may
+  // arrive just before the tap lands. The bar therefore acts on pointerdown with the last valid
+  // anchor, keeps focus and selection where they are, and ignores a null while (or just after) it
+  // is being pressed.
+  var selBar = $('selbar');
+  var selAnchor = null;
+  var selPressUntil = 0; // nulls are ignored until this time (ms)
+  function showSelBar() {
+    if (!selBar) return;
+    selBar.hidden = !selAnchor;
+    if (selAnchor) $('selq').textContent = selAnchor.quote.exact.slice(0, 120);
+  }
+  if (selBar) {
+    var selBtn = $('selbtn');
+    var selFired = 0;
+    var fireSel = function () {
+      var a = selAnchor;
+      if (!a) return;
+      selFired = Date.now();
+      selAnchor = null;
+      showSelBar();
+      pickAnchor(a);
+    };
+    selBar.addEventListener('pointerdown', function (e) {
+      selPressUntil = Date.now() + 1000;
+      e.preventDefault(); // do not take focus or selection from the page
+      if (e.target.closest('#selbtn')) fireSel();
+    });
+    selBar.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    // keyboard / assistive activation (no pointerdown); skip the click that follows a pointer press
+    selBtn.addEventListener('click', function () { if (Date.now() - selFired > 800) fireSel(); });
   }
 
   // ---- frame protocol ----
@@ -454,16 +600,18 @@
       if (u.origin !== location.origin || rest === null || !/^(@\d+(~\d+)?)?\//.test(rest)) return;
       frame.src = u.pathname + u.search;
     } else if (d.type === 'pa:select' && commentsOn && validAnchor(d.anchor)) {
-      openPanel(true);
-      pending = d.anchor;
-      setReply(null);
-      textEl.focus();
+      pickAnchor(d.anchor);
+    } else if (d.type === 'pa:selection' && commentsOn) {
+      // Touch: the runtime reports the current selection (or null); the bar below offers to comment on it.
+      if (validAnchor(d.anchor)) selAnchor = d.anchor;
+      else if (Date.now() > selPressUntil) selAnchor = null;
+      showSelBar();
     } else if (d.type === 'pa:matches' && d.matches && typeof d.matches === 'object') {
       matches = d.matches;
       renderComments();
     }
   });
-  frame.addEventListener('load', sendAnchors);
+  frame.addEventListener('load', function () { selAnchor = null; showSelBar(); sendAnchors(); });
 
   // ---- wiring ----
   function on(id, fn) {
@@ -473,6 +621,11 @@
   on('act-comments', function () { setMenu(false); openPanel(); });
   on('comments-close', function () { openPanel(false); });
   on('act-embed', function () { copy(embedURL); });
+  on('act-ver', function () { var v = $('act-versions'); if (v) v.click(); });
+  // Overflow menu items run the (hidden on phones) bar action of the same name.
+  Array.prototype.forEach.call(document.querySelectorAll('[data-do]'), function (n) {
+    n.addEventListener('click', function () { var t = $(n.getAttribute('data-do')); if (t) t.click(); });
+  });
   on('act-share', function () { togglePop($('share-pop'), fillShare); });
   on('act-versions', function () { togglePop($('versions-pop'), fillVersions); });
   on('act-trash', function () { setMenu(false); trash(); });
