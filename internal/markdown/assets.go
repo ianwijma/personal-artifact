@@ -12,6 +12,8 @@ import (
 
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
 	"github.com/alecthomas/chroma/v2/styles"
+
+	appasset "github.com/ianwijma/personal-artifact/internal/asset"
 )
 
 // AssetPrefix is the URL path under which the assets are served.
@@ -38,20 +40,40 @@ type asset struct {
 	immutable bool
 }
 
-var assets = buildAssets()
+// A rendered page is stored once and served for as long as it lives, so its
+// HTML links the two stylesheets by their plain names. Links swaps those for
+// the names that carry a hash of the content when the page is served (D40).
+var (
+	assets = map[string]asset{}
+	links  = buildAssets()
+)
 
-func buildAssets() map[string]asset {
-	m := map[string]asset{}
+func buildAssets() *strings.Replacer {
 	add := func(name, mime string, data []byte, immutable bool) {
 		sum := sha256.Sum256(data)
-		m[name] = asset{data: data, mime: mime, etag: `"` + hex.EncodeToString(sum[:8]) + `"`, immutable: immutable}
+		assets[name] = asset{data: data, mime: mime, etag: `"` + hex.EncodeToString(sum[:8]) + `"`, immutable: immutable}
+	}
+	var swap []string
+	addCSS := func(name string, data []byte) {
+		hashed := appasset.Name(name, data)
+		add(name, "text/css; charset=utf-8", data, false) // pages served without Links
+		add(hashed, "text/css; charset=utf-8", data, true)
+		swap = append(swap, `"`+AssetPrefix+name+`"`, `"`+AssetPrefix+hashed+`"`)
 	}
 	css, _ := assetFS.ReadFile("assets/" + pageCSSFile)
-	add(pageCSSFile, "text/css; charset=utf-8", css, false)
+	addCSS(pageCSSFile, css)
+	addCSS(chromaCSSFile, chromaCSS())
 	js, _ := assetFS.ReadFile("assets/" + MermaidFile)
-	add(MermaidFile, "text/javascript; charset=utf-8", js, true)
-	add(chromaCSSFile, "text/css; charset=utf-8", chromaCSS(), false)
-	return m
+	add(MermaidFile, "text/javascript; charset=utf-8", js, true) // the name carries the pinned release
+	return strings.NewReplacer(swap...)
+}
+
+// Links points the stylesheet links of a rendered page at the hashed names.
+func Links(html []byte) []byte {
+	if !bytes.Contains(html, []byte(`"`+AssetPrefix)) {
+		return html
+	}
+	return []byte(links.Replace(string(html)))
 }
 
 // chromaCSS builds the class-based highlight CSS: github (light) plus
@@ -66,7 +88,8 @@ func chromaCSS() []byte {
 	return b.Bytes()
 }
 
-// Handler serves the markdown assets (page CSS, chroma CSS, mermaid).
+// Handler serves the markdown assets (page CSS, chroma CSS, mermaid) and
+// answers every other name under AssetPrefix with a 404.
 // Mount it on AssetPrefix without stripping the prefix:
 // mux.Handle(markdown.AssetPrefix, markdown.Handler()).
 func Handler() http.Handler {
@@ -79,7 +102,7 @@ func Handler() http.Handler {
 		name := path.Base(strings.TrimPrefix(r.URL.Path, AssetPrefix))
 		a, ok := assets[name]
 		if !ok || strings.Contains(strings.TrimPrefix(r.URL.Path, AssetPrefix), "/") {
-			http.NotFound(w, r)
+			appasset.NotFound(w, r)
 			return
 		}
 		h := w.Header()
@@ -89,7 +112,8 @@ func Handler() http.Handler {
 		if a.immutable {
 			h.Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
-			h.Set("Cache-Control", "public, max-age=86400")
+			// A plain name: checked against the ETag on every use, never stale.
+			h.Set("Cache-Control", "public, no-cache")
 		}
 		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(a.data))
 	})

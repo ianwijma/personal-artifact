@@ -10,17 +10,53 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/ianwijma/personal-artifact/internal/asset"
 	"github.com/ianwijma/personal-artifact/internal/auth"
 )
 
 //go:embed templates/*.html static/*
 var assets embed.FS
+
+// staticFiles are the files of static/ and their content types.
+var staticFiles = map[string]string{
+	"style.css": "text/css; charset=utf-8",
+	"app.js":    "text/javascript; charset=utf-8",
+	"icon.svg":  "image/svg+xml",
+}
+
+// staticURLs maps a file of static/ to its URL, which carries a hash of the
+// file's content (D40): "style.css" is served at /static/style-<hash>.css.
+// staticMux serves exactly those URLs.
+var staticURLs, staticMux = buildStatic()
+
+func buildStatic() (map[string]string, *http.ServeMux) {
+	urls, mux := map[string]string{}, http.NewServeMux()
+	for name, contentType := range staticFiles {
+		data, err := assets.ReadFile("static/" + name)
+		if err != nil {
+			panic(err)
+		}
+		urls[name] = "/static/" + asset.Name(name, data)
+		mux.Handle(urls[name], asset.Handler(contentType, data))
+	}
+	mux.HandleFunc("/static/", asset.NotFound)
+	return urls, mux
+}
+
+// staticURL is the template function `static`. An unknown name stops the
+// render, so a typo in a template fails the tests instead of a page.
+func staticURL(name string) (string, error) {
+	u, ok := staticURLs[name]
+	if !ok {
+		return "", fmt.Errorf("no static file %q", name)
+	}
+	return u, nil
+}
 
 // Deps are the gallery's dependencies.
 type Deps struct {
@@ -51,6 +87,7 @@ func New(d Deps) *Gallery {
 		"rollback": func(n int64) string { return fmt.Sprintf(`{"to":%d}`, n) },
 		"modes":    func() []string { return []string{"private", "link", "password", "public"} },
 		"path":     url.PathEscape,
+		"static":   staticURL,
 		"previous": func(n int64) int64 { return max(n-1, 1) },
 		"deref": func(s *string) string {
 			if s == nil {
@@ -67,8 +104,7 @@ func New(d Deps) *Gallery {
 // the server on their own slots): `/`, details, trash, tokens, `/static/`.
 func (g *Gallery) Handler() http.Handler {
 	mux := http.NewServeMux()
-	sub, _ := fs.Sub(assets, "static")
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(sub)))
+	mux.Handle("/static/", staticMux)
 	mux.HandleFunc("GET /{$}", g.guard(g.list))
 	mux.HandleFunc("GET /details/{slug}", g.guard(g.details))
 	mux.HandleFunc("GET /review/{slug}", g.guard(g.review))

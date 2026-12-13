@@ -18,20 +18,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ianwijma/personal-artifact/internal/asset"
 	"github.com/ianwijma/personal-artifact/internal/db"
 )
 
-// Version names the embedded runtime file; bump it when runtime.js changes.
-const Version = "13"
+// AssetPath is where the runtime JS is served. The name carries a hash of the
+// file's content (D40), so it changes by itself when runtime.js changes.
+var AssetPath = "/_pa/assets/" + asset.Name("runtime.js", runtimeJS)
 
-// AssetPath is where the runtime JS is served.
-const AssetPath = "/_pa/assets/runtime-" + Version + ".js"
-
-// Print view assets (M6); bump PrintVersion when print.js or print.css change.
-const (
-	PrintVersion = "2"
-	PrintJSPath  = "/_pa/assets/print-" + PrintVersion + ".js"
-	PrintCSSPath = "/_pa/assets/print-" + PrintVersion + ".css"
+// Print view assets (M6), named by content hash like the runtime.
+var (
+	PrintJSPath  = "/_pa/assets/" + asset.Name("print.js", printJS)
+	PrintCSSPath = "/_pa/assets/" + asset.Name("print.css", printCSS)
 )
 
 // MaxInjectBytes: HTML above this size is served without injection.
@@ -53,23 +51,8 @@ func JS() []byte { return runtimeJS }
 func PrintJS() []byte  { return printJS }
 func PrintCSS() []byte { return printCSS }
 
-// AssetHandler serves the runtime JS (long-cached; the file name is versioned).
-func AssetHandler() http.Handler { return StaticHandler("text/javascript; charset=utf-8", runtimeJS) }
-
-// StaticHandler serves one embedded, versioned asset with a long cache.
-func StaticHandler(contentType string, data []byte) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		h := w.Header()
-		h.Set("Content-Type", contentType)
-		h.Set("Cache-Control", "public, max-age=31536000, immutable")
-		h.Set("X-Content-Type-Options", "nosniff")
-		_, _ = w.Write(data)
-	})
-}
+// AssetHandler serves the runtime JS (long-cached; the file name is hashed).
+func AssetHandler() http.Handler { return asset.Handler("text/javascript; charset=utf-8", runtimeJS) }
 
 // PrintTag is the stylesheet and script of the print view.
 func PrintTag() string {

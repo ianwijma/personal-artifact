@@ -167,7 +167,9 @@ Error code to HTTP: `unauthorized` 401, `forbidden` 403, `not_found` 404, `slug_
 
 Gallery (HTML) routes: `GET /login`, `POST /login`, `POST /logout`, `GET /` (list), `GET /details/{slug}`, `GET /trash`, `GET /tokens`, `/static/*`. Later: `/review/{slug}` (302 to `/page/<slug>?comments=1`, `&v=n` kept), `/compare/{slug}?a=&b=` (302 to `/page/<slug>@a~b`), `/secrets` (M7).
 
-Gallery look (D38, D37): dark UI from the viewer bar palette, direction C "Sidebar gallery": left sidebar (logo slot `/static/icon.svg`, nav Pages/Trash/Tokens/Secrets, log out), main area right. The pages overview is a card grid: preview, linked title, views (total, 30d), updated, version, tags, share badge, small slug/account/last viewed, buttons Open page and Settings. The preview is a lazy, non-interactive `/embed/<id>/?_pa=preview` frame scaled down; `_pa=preview` is not a visit, so it counts no view and sets no `last_viewed_at` (D25). Forms, ids and `data-` hooks of `static/app.js` are unchanged.
+Gallery look (D38, D37): dark UI from the viewer bar palette, direction C "Sidebar gallery": left sidebar (logo slot `static/icon.svg`, nav Pages/Trash/Tokens/Secrets, log out), main area right. The pages overview is a card grid: preview, linked title, views (total, 30d), updated, version, tags, share badge, small slug/account/last viewed, buttons Open page and Settings. The preview is a lazy, non-interactive `/embed/<id>/?_pa=preview` frame scaled down; `_pa=preview` is not a visit, so it counts no view and sets no `last_viewed_at` (D25). Forms, ids and `data-` hooks of `static/app.js` are unchanged.
+
+Static files (D40): every URL of an app-owned static file carries a hash of the file's content, under `/static/` (`style-<hash>.css`, `app-<hash>.js`, `icon-<hash>.svg`) and under `/_pa/assets/` (runtime, print, diff, shell, markdown and chroma CSS). They are served `Cache-Control: public, max-age=31536000, immutable`; an unknown name is a 404 with `no-store`. Templates link them with `{{static "style.css"}}`. Stored markdown pages link the plain `markdown.css` and `chroma.css`; the server swaps in the hashed names when it serves the page, and the plain names answer `public, no-cache` with an ETag. The vendored mermaid file keeps its pinned release in the name.
 
 Error codes added later: `share_expired` 410, `quota_exceeded` 413, `owner_only` 403, `upstream_blocked` 403, `upstream_error` 502.
 
@@ -522,11 +524,11 @@ Gate for each task: `go vet ./...`, `go test ./...`, `gofmt` clean.
 Base for live update, comments, data store and proxy.
 
 - Injection: when `PA_RUNTIME=true`, every `text/html` response under `/embed/` gets one tag right after `<head>` (else prepended):
-  `<script src="/_pa/assets/runtime-<ver>.js" data-pa-page="<id>" data-pa-version="<n>" data-pa-current="true|false" data-pa-token="<token>" data-pa-origin="<PA_PUBLIC_URL>" data-pa-comments="true|false"></script>`. `data-pa-comments` is `true` only when the page's `viewer_comments` setting is on; the runtime skips the viewer comment UI and its requests otherwise.
+  `<script src="/_pa/assets/runtime-<hash>.js" data-pa-page="<id>" data-pa-version="<n>" data-pa-current="true|false" data-pa-token="<token>" data-pa-origin="<PA_PUBLIC_URL>" data-pa-comments="true|false"></script>`. `data-pa-comments` is `true` only when the page's `viewer_comments` setting is on; the runtime skips the viewer comment UI and its requests otherwise.
   HTML over 10 MB is served without injection.
 - Page token: HMAC-signed `{page_id, version, share_epoch, viewer_kind (owner/link/password/public), exp (PA_PAGE_TOKEN_TTL)}`, base64url. Minted only after the access check passed. Rejected on bad signature, expiry, epoch mismatch or trashed page. The path token of `/embed/~<token>/` (section 8) is a different token with a different MAC domain; runtime endpoints reject it.
 - Runtime endpoints (`/_pa/live`, `/_pa/data`, `/_pa/proxy`, `/_pa/comments`): auth = `Authorization: PA-Page <token>` (`?t=` only for SSE). Cookies ignored. CORS `Access-Control-Allow-Origin: *`, no credentials, allowed headers `Authorization, Content-Type, If-Match`, `OPTIONS` preflight 204, max-age 600.
-- Runtime JS: vanilla, < 15 KB minified, embedded, versioned file name, immutable cache. Exposes only `window.pa = {page, version, onUpdate, data, fetch}` (`data`/`fetch` from M7).
+- Runtime JS: vanilla, < 15 KB minified, embedded, content hash in the file name (D40), immutable cache. Exposes only `window.pa = {page, version, onUpdate, data, fetch}` (`data`/`fetch` from M7).
 
 ## 16. Live update (M4)
 
@@ -706,7 +708,7 @@ Addresses (`<seg>` = `<id>`, `<id>@n` or `<id>@a~b`):
 | `/embed/<seg>/...` | bare content (sections 8, 15 to 19); what the frame loads |
 
 - All three use the same access rules and redirect matrix (section 7). Nothing about the page (title) is written before the check passes. Shells set no cookie, `Cache-Control: private, no-cache`, `Vary: Cookie`, `X-Robots-Tag: noindex, nofollow`.
-- Shell is a gallery-origin page: gallery CSP and headers (section 8), own JS/CSS at `/_pa/assets/shell-<ver>.js|css`. Only `/embed/` and `/_pa/` skip the gallery headers.
+- Shell is a gallery-origin page: gallery CSP and headers (section 8), own JS/CSS at `/_pa/assets/shell-<hash>.js|css` (D40). Only `/embed/` and `/_pa/` skip the gallery headers.
 - `?v=n` (positive int, only when seg has no `@`) shows version n; invalid is ignored. Frame src = `/embed/<frameSeg>/<sub>`, so old deep links (`/page/x/about.html`) load `/embed/x/about.html` in the frame. Old `?_pa=...` on a shell URL: 301 to `/embed/<seg>/<sub>?<query>`.
 - Bar, everyone (D33): title, version pill, Comments (if allowed), Print (`/embed/<id>/?_pa=print`), Copy embed link, "Full page" (right-most, D32). Owner also: Overview, Share (private/link/password/public, expiry, viewer comments), Versions (open, roll back, compare), Trash, Details.
 - Full page: round menu with the same actions plus "Framed view" (D32).

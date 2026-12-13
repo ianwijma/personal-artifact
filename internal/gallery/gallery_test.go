@@ -12,12 +12,15 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ianwijma/personal-artifact/internal/api"
+	"github.com/ianwijma/personal-artifact/internal/asset"
 	"github.com/ianwijma/personal-artifact/internal/auth"
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/config"
@@ -216,9 +219,43 @@ func TestListFiltersAndHeaders(t *testing.T) {
 		t.Errorf("account filter owner: %q", body)
 	}
 
-	for _, p := range []string{"/static/app.js", "/static/style.css"} {
-		if resp, _ := e.get(c, p); resp.StatusCode != 200 {
-			t.Errorf("%s: %d", p, resp.StatusCode)
+}
+
+// Every static file is linked by a URL that carries a hash of its content,
+// and is served there as immutable; the plain names are gone (D40).
+func TestStaticHashed(t *testing.T) {
+	e := newEnv(t)
+	c := newClient()
+	_, login := e.get(c, "/login")
+	e.login(c)
+	_, list := e.get(c, "/")
+	hashed := regexp.MustCompile(`^/static/[a-z]+-[0-9a-f]{12}\.[a-z]+$`)
+	linked := regexp.MustCompile(`(?:href|src)="(/static/[^"]*)"`)
+	for name, body := range map[string]string{"login": login, "list": list} {
+		found := linked.FindAllStringSubmatch(body, -1)
+		if len(found) != 4 { // icon, stylesheet, script, logo
+			t.Errorf("%s: %d static links, want 4", name, len(found))
+		}
+		for _, m := range found {
+			if !hashed.MatchString(m[1]) {
+				t.Errorf("%s: static link without hash: %s", name, m[1])
+				continue
+			}
+			resp, data := e.get(c, m[1])
+			if cc := resp.Header.Get("Cache-Control"); resp.StatusCode != 200 || !strings.Contains(cc, "immutable") {
+				t.Errorf("%s: %d, Cache-Control %q", m[1], resp.StatusCode, cc)
+			}
+			// The hash in the URL is the hash of what is served there.
+			plain := regexp.MustCompile(`-[0-9a-f]{12}`).ReplaceAllString(path.Base(m[1]), "")
+			if want := "/static/" + asset.Name(plain, []byte(data)); m[1] != want {
+				t.Errorf("%s: content hashes to %s", m[1], want)
+			}
+		}
+	}
+	for _, p := range []string{"/static/style.css", "/static/app.js", "/static/icon.svg", "/static/style-000000000000.css"} {
+		resp, _ := e.get(c, p)
+		if cc := resp.Header.Get("Cache-Control"); resp.StatusCode != 404 || cc != "no-store" {
+			t.Errorf("%s: %d, Cache-Control %q; want 404, no-store", p, resp.StatusCode, cc)
 		}
 	}
 }

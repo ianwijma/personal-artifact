@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ianwijma/personal-artifact/internal/asset"
 	"github.com/ianwijma/personal-artifact/internal/auth"
 	"github.com/ianwijma/personal-artifact/internal/blob"
 	"github.com/ianwijma/personal-artifact/internal/config"
@@ -89,10 +90,10 @@ func New(d Deps) *Server {
 	s.mux = http.NewServeMux()
 	s.mux.Handle(markdown.AssetPrefix, markdown.Handler())
 	s.mux.Handle(runtime.AssetPath, runtime.AssetHandler())
-	s.mux.Handle(runtime.PrintJSPath, runtime.StaticHandler("text/javascript; charset=utf-8", runtime.PrintJS()))
-	s.mux.Handle(runtime.PrintCSSPath, runtime.StaticHandler("text/css; charset=utf-8", runtime.PrintCSS()))
-	s.mux.Handle(diff.JSPath, runtime.StaticHandler("text/javascript; charset=utf-8", diff.JS()))
-	s.mux.Handle(diff.CSSPath, runtime.StaticHandler("text/css; charset=utf-8", diff.CSS()))
+	s.mux.Handle(runtime.PrintJSPath, asset.Handler("text/javascript; charset=utf-8", runtime.PrintJS()))
+	s.mux.Handle(runtime.PrintCSSPath, asset.Handler("text/css; charset=utf-8", runtime.PrintCSS()))
+	s.mux.Handle(diff.JSPath, asset.Handler("text/javascript; charset=utf-8", diff.JS()))
+	s.mux.Handle(diff.CSSPath, asset.Handler("text/css; charset=utf-8", diff.CSS()))
 	s.mux.HandleFunc("/_pa/live/{id}", s.live)
 	s.mux.HandleFunc("/_pa/comments/{id}", s.viewerComments)
 	ds := &datastore.Server{
@@ -114,9 +115,9 @@ func New(d Deps) *Server {
 	s.mux.Handle("/_pa/proxy/{id}/{name}/{rest...}", px)
 	s.mux.HandleFunc("/_pa/s/{id}/{secret}", s.secretLink)
 	s.mux.HandleFunc("/_pa/login/{id}", s.passwordLogin)
-	s.mux.Handle(ShellJSPath, runtime.StaticHandler("text/javascript; charset=utf-8", shellAsset("shell.js")))
-	s.mux.Handle(ShellCSSPath, runtime.StaticHandler("text/css; charset=utf-8", shellAsset("shell.css")))
-	s.mux.Handle(ShellIconPath, runtime.StaticHandler("image/svg+xml", shellAsset("icon.svg")))
+	s.mux.Handle(ShellJSPath, asset.Handler("text/javascript; charset=utf-8", shellAsset("shell.js")))
+	s.mux.Handle(ShellCSSPath, asset.Handler("text/css; charset=utf-8", shellAsset("shell.css")))
+	s.mux.Handle(ShellIconPath, asset.Handler("image/svg+xml", shellAsset("icon.svg")))
 	s.shell = parseShellTemplate()
 	s.mux.HandleFunc("/embed/", s.servePage)
 	s.mux.HandleFunc("/page/", s.serveShell)
