@@ -48,6 +48,11 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	w.WriteHeader(http.StatusOK)
 	_, _ = fmt.Fprint(w, ": ok\n\n")
+	// Current version first, read after Subscribe so no publish is missed: a
+	// client that was away (mobile tab frozen) learns about it on reconnect.
+	if cur, err := s.deps.DB.GetPageByID(r.Context(), p.ID); err == nil && cur.CurrentVersion > 0 {
+		_, _ = fmt.Fprintf(w, "event: version\ndata: %d\n\n", cur.CurrentVersion)
+	}
 	if rc.Flush() != nil {
 		return
 	}

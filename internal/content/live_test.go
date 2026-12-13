@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -91,6 +92,52 @@ func TestLiveStream(t *testing.T) {
 	e.srv.deps.Broker.Emit(p.ID, 2)
 	next("event: version")
 	next("data: 2")
+}
+
+// A new connection starts with the current version, so a client that missed
+// events while its tab was frozen can catch up by reconnecting.
+func TestLiveStreamSendsCurrentVersion(t *testing.T) {
+	e, p, tok := liveEnv(t)
+	ts := httptest.NewServer(e.h)
+	defer ts.Close()
+	resp, err := http.Get(ts.URL + "/_pa/live/pub?t=" + tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	cur, err := e.srv.deps.DB.GetPageByID(t.Context(), p.ID)
+	if err != nil || cur.CurrentVersion < 1 {
+		t.Fatalf("page: %v %d", err, cur.CurrentVersion)
+	}
+	// Read in a goroutine and bound the wait, so a missing first event fails
+	// in seconds instead of reading heartbeats until the go test timeout.
+	lines := make(chan string, 32)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
+	var got []string
+	timeout := time.After(3 * time.Second)
+	for len(got) < 2 {
+		select {
+		case l, ok := <-lines:
+			if !ok {
+				t.Fatalf("stream ended, got %v", got)
+			}
+			if strings.HasPrefix(l, "event:") || strings.HasPrefix(l, "data:") {
+				got = append(got, l)
+			}
+		case <-timeout:
+			t.Fatalf("no first version event within 3s, got %v", got)
+		}
+	}
+	want := "data: " + strconv.FormatInt(cur.CurrentVersion, 10)
+	if len(got) != 2 || got[0] != "event: version" || got[1] != want {
+		t.Errorf("first event: %v, want version %s", got, want)
+	}
 }
 
 func TestLiveStreamClosesWhenTokenDies(t *testing.T) {

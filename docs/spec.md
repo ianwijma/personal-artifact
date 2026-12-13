@@ -536,6 +536,7 @@ Base for live update, comments, data store and proxy.
 - `GET /_pa/live/<id>?t=<token>`: SSE, event `version` with the new number, heartbeat every 25 s, max 200 open streams.
 - Runtime connects only on current-version paths (`data-pa-current="true"`), when `PA_LIVE_UPDATE=true`.
 - On a new version the page does not reload by itself (D20). Runtime shows a small bar at the top (shadow DOM, so page styles do not leak in): "Version N is available. Reload". Dismissable; a newer event shows it again.
+- The stream sends the current version as its first event on connect. When the page becomes visible again (`visibilitychange`, `pageshow` from bfcache, `online`; debounced 300 ms) the runtime reopens the stream, so a version missed while a mobile tab was frozen still shows the bar. A bar dismissed for version N does not return for N.
 
 ## 17. View counts and expiring share link (M4)
 
