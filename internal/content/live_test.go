@@ -109,11 +109,29 @@ func TestLiveStreamSendsCurrentVersion(t *testing.T) {
 	if err != nil || cur.CurrentVersion < 1 {
 		t.Fatalf("page: %v %d", err, cur.CurrentVersion)
 	}
-	sc := bufio.NewScanner(resp.Body)
+	// Read in a goroutine and bound the wait, so a missing first event fails
+	// in seconds instead of reading heartbeats until the go test timeout.
+	lines := make(chan string, 32)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+		close(lines)
+	}()
 	var got []string
-	for len(got) < 2 && sc.Scan() {
-		if l := sc.Text(); strings.HasPrefix(l, "event:") || strings.HasPrefix(l, "data:") {
-			got = append(got, l)
+	timeout := time.After(3 * time.Second)
+	for len(got) < 2 {
+		select {
+		case l, ok := <-lines:
+			if !ok {
+				t.Fatalf("stream ended, got %v", got)
+			}
+			if strings.HasPrefix(l, "event:") || strings.HasPrefix(l, "data:") {
+				got = append(got, l)
+			}
+		case <-timeout:
+			t.Fatalf("no first version event within 3s, got %v", got)
 		}
 	}
 	want := "data: " + strconv.FormatInt(cur.CurrentVersion, 10)
