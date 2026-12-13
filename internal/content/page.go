@@ -193,6 +193,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	s.serveFile(w, r, p, vf, status, view{
 		version: vnum, current: ver == 0 && cmp == 0, kind: kind, tokenized: tokenized,
 		from: from, to: v, print: r.URL.Query().Get("_pa") == "print",
+		preview: r.URL.Query().Get("_pa") == "preview",
 	})
 }
 
@@ -341,6 +342,8 @@ type view struct {
 	from  *db.Version // compare view: version a (version b is `to`)
 	to    db.Version
 	print bool // ?_pa=print
+
+	preview bool // ?_pa=preview: a gallery card preview, not a visit (D37): never counted
 }
 
 // resolve maps a sub-path to a version file (spec section 8): `/` is the entry,
@@ -438,7 +441,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 		if r.Method != http.MethodHead {
 			_, _ = w.Write(body)
 		}
-		if status == http.StatusOK {
+		if status == http.StatusOK && !v.preview {
 			s.countView(r, p, isHTML)
 		}
 		return
@@ -454,14 +457,18 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, p db.Page, vf
 	h.Set("ETag", `"`+vf.BlobSHA256+`"`)
 	sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 	http.ServeContent(sw, r, "", time.Time{}, rc)
-	if sw.status == http.StatusOK {
+	if sw.status == http.StatusOK && !v.preview {
 		s.countView(r, p, isHTML)
 	}
 }
 
-// countView runs for every 200 response under /page/: it throttles
-// last_viewed_at and, for HTML GET requests, counts a view (not assets, not HEAD).
+// countView runs for every 200 response under /page/. Only a request that
+// serves the HTML document is a visit: it throttles last_viewed_at and, for
+// GET, counts a view. Sub-files (assets) never do.
 func (s *Server) countView(r *http.Request, p db.Page, isHTML bool) {
+	if !isHTML {
+		return
+	}
 	s.touchViewed(r.Context(), p.ID)
 	if s.deps.Stats != nil && isHTML && r.Method == http.MethodGet {
 		s.deps.Stats.Hit(p.ID, auth.ClientIP(r, s.deps.Config.TrustedProxies), r.UserAgent(), s.deps.Now())

@@ -1,24 +1,23 @@
 {{define "trash"}}{{template "head" .}}
 <h1>Trash</h1>
+<p class="sub">Pages waiting to be restored or deleted for good</p>
 {{if .Pages}}
-<table>
-<thead><tr><th>Title</th><th>Slug</th><th>Account</th><th>Trashed</th><th>Reason</th><th></th></tr></thead>
-<tbody>
+<div class="list">
 {{range .Pages}}
-<tr>
-<td><a href="/details/{{path .Slug}}">{{.Title}}</a></td>
-<td><code>{{.Slug}}</code></td>
-<td>{{.Account}}</td>
-<td>{{if .TrashedAt}}{{short (deref .TrashedAt)}}{{end}}</td>
-<td>{{.TrashReason}}</td>
-<td>
-<button type="button" data-api="/api/v1/pages/{{path .Slug}}/restore" data-method="POST">Restore</button>
-<button type="button" data-api="/api/v1/pages/{{path .Slug}}?purge=true" data-method="DELETE" data-confirm="Delete {{.Slug}} for good?">Purge</button>
-</td>
-</tr>
+<div class="row">
+<div class="info">
+<h3><a href="/details/{{path .Slug}}">{{.Title}}</a></h3>
+<div class="meta"><code>{{.Slug}}</code><span>Account: {{.Account}}</span>{{if .TrashedAt}}<span>Trashed {{short (deref .TrashedAt)}}</span>{{end}}</div>
+{{if .TrashReason}}<span class="why">{{.TrashReason}}</span>{{end}}
+</div>
+<div class="acts">
+<button type="button" class="p" data-api="/api/v1/pages/{{path .Slug}}/restore" data-method="POST">Restore</button>
+<button type="button" class="bad" data-api="/api/v1/pages/{{path .Slug}}?purge=true" data-method="DELETE" data-confirm="Delete {{.Slug}} for good?">Purge</button>
+</div>
+</div>
 {{end}}
-</tbody>
-</table>
-{{if .Next}}<p><a href="{{.Next}}">Next</a></p>{{end}}
-{{else}}<p>Trash is empty.</p>{{end}}
+</div>
+{{if .Next}}<p class="pager"><a class="btn" href="{{.Next}}">Next</a></p>{{end}}
+<p class="note">Purge asks for confirmation and cannot be undone.</p>
+{{else}}<p class="empty">Trash is empty.</p>{{end}}
 {{template "foot" .}}{{end}}

@@ -93,6 +93,8 @@ func (e *env) seed(slug, mode string, files map[string]string) db.Page {
 		ct := "text/html; charset=utf-8"
 		if strings.HasSuffix(path, ".js") {
 			ct = "text/javascript; charset=utf-8"
+		} else if strings.HasSuffix(path, ".css") {
+			ct = "text/css; charset=utf-8"
 		}
 		vfs = append(vfs, db.VersionFile{Path: path, BlobSHA256: sha, Size: int64(len(body)), ContentType: ct, Role: "source"})
 	}

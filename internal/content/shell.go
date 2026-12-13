@@ -17,11 +17,12 @@ const ShellVersion = "5"
 
 // Shell asset paths (served like the print assets).
 const (
-	ShellJSPath  = "/_pa/assets/shell-" + ShellVersion + ".js"
-	ShellCSSPath = "/_pa/assets/shell-" + ShellVersion + ".css"
+	ShellJSPath   = "/_pa/assets/shell-" + ShellVersion + ".js"
+	ShellCSSPath  = "/_pa/assets/shell-" + ShellVersion + ".css"
+	ShellIconPath = "/_pa/assets/icon-" + ShellVersion + ".svg"
 )
 
-//go:embed shell/shell.html shell/shell.js shell/shell.css
+//go:embed shell/shell.html shell/shell.js shell/shell.css shell/icon.svg
 var shellFS embed.FS
 
 func shellAsset(name string) []byte {
@@ -52,6 +53,7 @@ type shellData struct {
 	OpenComments bool
 	Sandbox      string
 	JS, CSS      string
+	Icon         string
 }
 
 func parseShellTemplate() *template.Template {
@@ -143,7 +145,7 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request) {
 		Owner:        owner,
 		Comments:     owner || p.ViewerComments,
 		OpenComments: q.Get("comments") == "1",
-		JS:           ShellJSPath, CSS: ShellCSSPath,
+		JS:           ShellJSPath, CSS: ShellCSSPath, Icon: ShellIconPath,
 	}
 	d.FramedURL, d.FullURL = "/page/"+tail, "/full/"+tail
 	if d.Title == "" {
