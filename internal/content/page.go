@@ -61,6 +61,19 @@ func (w *statusWriter) WriteHeader(c int) {
 
 func (s *Server) servePage(w http.ResponseWriter, r *http.Request) {
 	s.setPageHeaders(w.Header())
+	// D42: the locked frame has an opaque origin, so a page's fetch/XHR, module
+	// script or font request for its own files is cross-origin and needs CORS.
+	// `*` never allows a request with cookies, so a clean (cookie-checked) path
+	// stays unreadable from other sites; a tokenized path is authorised by its token.
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if r.Method == http.MethodOptions {
+		// Preflight (a fetch with its own request headers): the same answer for every path.
+		w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD")
+		w.Header().Set("Access-Control-Allow-Headers", "*")
+		w.Header().Set("Access-Control-Max-Age", "600")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
