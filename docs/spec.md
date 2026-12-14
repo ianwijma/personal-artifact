@@ -268,6 +268,8 @@ Tokenized path (non-public pages): the locked frame has an opaque origin, so the
 - The shells set the frame `src` to the tokenized path. "Copy embed link", API `url` fields and CLI output stay clean URLs.
 - Tokenized responses: HTML `Cache-Control: private, no-cache` and `Vary: Cookie` (the injected token kind depends on the owner cookie), other files `private`, never `public`; no cookie set. The server's request log replaces the token with `REDACTED`.
 
+Own files and CORS (D42): the locked frame's opaque origin makes a page's `fetch`/XHR, module script and font requests for its own files cross-origin. Every `/embed/` response therefore carries `Access-Control-Allow-Origin: *` (never `Access-Control-Allow-Credentials`), and `OPTIONS` answers 204 with methods `GET, HEAD`, headers `*`, max-age 600, the same for every path. `*` never allows a request with cookies, so a clean (cookie-checked) path stays unreadable from other sites; a tokenized path is authorised by its token.
+
 Locked frame (D10): `PA_PAGE_SANDBOX=true` (default) adds to every `/embed/` response:
 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads` (never `allow-same-origin`, never `allow-top-navigation`).
 - Effect: opaque origin; page JS cannot read cookies, call the API with the owner session, or read other pages.

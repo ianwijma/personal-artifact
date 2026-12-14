@@ -30,6 +30,7 @@ Inline scripts and styles are fine.
 
 - Images, media (video/audio) and `fetch`/XHR/WebSocket to any outside site over https (`wss:`) are allowed.
 - The target site must allow CORS for `fetch`.
+- A page can `fetch` its own files with a relative path: `fetch("status.json")`.
 - No camera, microphone, geolocation, USB or payment APIs.
 
 ## Sandbox

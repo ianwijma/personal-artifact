@@ -267,6 +267,38 @@ func TestPageHeadersExact(t *testing.T) {
 	}
 }
 
+// D42: a page in the locked frame (opaque origin) can fetch its own files.
+func TestOwnFilesCORS(t *testing.T) {
+	e := newEnv(t, nil)
+	e.seed("pub", db.SharePublic, map[string]string{"index.html": "x", "data.js": "1"})
+	e.seed("priv", db.SharePrivate, map[string]string{"index.html": "x", "data.js": "1"})
+
+	loc := e.get("/embed/priv/", e.owner).Header().Get("Location")
+	if !strings.HasPrefix(loc, "/embed/~") {
+		t.Fatalf("no tokenized redirect: %q", loc)
+	}
+	// Public file, tokenized file (no cookie), the redirect itself, and a denied request.
+	for _, path := range []string{"/embed/pub/data.js", loc + "data.js", "/embed/priv/", "/embed/priv/data.js"} {
+		if got := e.get(path).Header().Get("Access-Control-Allow-Origin"); got != "*" {
+			t.Errorf("%s: Access-Control-Allow-Origin = %q", path, got)
+		}
+	}
+	if rec := e.get(loc + "data.js"); rec.Code != 200 || rec.Body.String() != "1" {
+		t.Errorf("tokenized file: %d %q", rec.Code, rec.Body.String())
+	}
+	// Never credentials: a cookie-checked path must stay unreadable cross-site.
+	if got := e.get("/embed/priv/data.js", e.owner).Header().Get("Access-Control-Allow-Credentials"); got != "" {
+		t.Errorf("Access-Control-Allow-Credentials = %q", got)
+	}
+
+	rec := e.do("OPTIONS", loc+"data.js")
+	h := rec.Header()
+	if rec.Code != 204 || h.Get("Access-Control-Allow-Origin") != "*" ||
+		h.Get("Access-Control-Allow-Methods") != "GET, HEAD" || h.Get("Access-Control-Allow-Headers") != "*" {
+		t.Errorf("preflight: %d %v", rec.Code, h)
+	}
+}
+
 func TestSandboxOffAndOpenHeaders(t *testing.T) {
 	e := newEnv(t, func(c *config.Config) { c.PageSandbox = false; c.PageSources = "open" })
 	e.seed("pub", db.SharePublic, map[string]string{"index.html": "x"})
