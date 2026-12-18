@@ -678,13 +678,19 @@
   }
   // Device features have no page setting (D48). The browser asks once for the whole
   // server, so the app asks a visitor once per page; the owner is not asked.
+  // Once the frame has moved on its own (a link to another site, back/forward) the app
+  // cannot tell what is in it: a public page's token is readable by any site. From then
+  // on everybody is asked every time, the owner too, and the answer is not remembered.
   function consent(what) {
-    if (owner) return;
     var key = 'pa-ok:' + slug + ':' + what;
-    try { if (localStorage.getItem(key) === '1') return; } catch (e) { /* ask every time */ }
+    if (!strayed) {
+      if (owner) return;
+      try { if (localStorage.getItem(key) === '1') return; } catch (e) { /* ask every time */ }
+    }
     if (!window.confirm('This page wants to use your ' + what + '. Allow?')) {
       throw appErr('NotAllowedError', 'denied', 'the visitor did not allow the ' + what);
     }
+    if (strayed) return;
     try { localStorage.setItem(key, '1'); } catch (e) { /* ask again next time */ }
   }
 
@@ -700,10 +706,14 @@
   // so a recording never outlives, or reaches, a page that did not ask for it. The runtime
   // says when its document goes away (pa:unload); a load of an already loaded frame is the
   // fallback. The first load after a move is the new document itself, not a move.
-  var docSeq = 0, frameLoaded = false;
+  // appMove: the next move is one the app knows (it loads a path of this page itself, or
+  // the page announced its own reload). Any other move sets strayed, for good.
+  var docSeq = 0, frameLoaded = false, appMove = false, strayed = false;
   function frameMoved() {
     docSeq++;
     frameLoaded = false;
+    if (!appMove) strayed = true;
+    appMove = false;
     if (mic) micStop(true);
   }
   function micStart(args) {
@@ -780,9 +790,12 @@
     if (e.source !== frame.contentWindow || !e.data) return;
     var d = e.data;
     if (d.type === 'pa:call') {
+      toFrame({ type: 'pa:ack', id: d.id });
       appCall(d);
     } else if (d.type === 'pa:unload') {
       frameMoved();
+    } else if (d.type === 'pa:reload') {
+      appMove = true;
     } else if (d.type === 'pa:navigate') {
       var u;
       try { u = new URL(String(d.href), location.origin); } catch (err) { return; }
@@ -797,6 +810,7 @@
         if (p.indexOf(pres[i]) === 0) rest = p.slice(pres[i].length);
       }
       if (u.origin !== location.origin || rest === null || !/^(@\d+(~\d+)?)?\//.test(rest)) return;
+      appMove = true;
       frame.src = u.pathname + u.search;
     } else if (d.type === 'pa:version') {
       // The frame reloaded onto a newer version (reload bar): the label follows.

@@ -122,13 +122,15 @@
   }
   var calls = {}, callSeq = 0, appEvents = {};
   rt.app = function (method, args) {
-    if (window.parent === window) {
-      return Promise.reject(appError({ name: 'NotSupportedError', code: 'no_app',
-        message: 'pa.' + method.split('.')[0] + ' needs the framed or full page view (/page/ or /full/), not the bare /embed/ link' }));
-    }
+    var noApp = appError({ name: 'NotSupportedError', code: 'no_app',
+      message: 'pa.' + method.split('.')[0] + ' needs the framed or full page view (/page/ or /full/), not the bare /embed/ link' });
+    if (window.parent === window) return Promise.reject(noApp);
     return new Promise(function (resolve, reject) {
       var id = ++callSeq;
-      calls[id] = { resolve: resolve, reject: reject };
+      // The app answers every call at once with pa:ack. No ack: the parent is not the app
+      // (the page is embedded in another site).
+      var c = calls[id] = { resolve: resolve, reject: reject };
+      c.wait = setTimeout(function () { delete calls[id]; reject(noApp); }, 3000);
       window.parent.postMessage({ type: 'pa:call', id: id, method: method, args: args || {}, token: token }, rt.origin);
     });
   };
@@ -141,9 +143,12 @@
     if (e.source !== window.parent || window.parent === window || (rt.origin && e.origin !== rt.origin)) return;
     var d = e.data;
     if (!d) return;
-    if (d.type === 'pa:result' && calls[d.id]) {
+    if (d.type === 'pa:ack' && calls[d.id]) {
+      clearTimeout(calls[d.id].wait);
+    } else if (d.type === 'pa:result' && calls[d.id]) {
       var c = calls[d.id];
       delete calls[d.id];
+      clearTimeout(c.wait);
       if (d.ok) c.resolve(d.value); else c.reject(appError(d.error));
     } else if (d.type === 'pa:event' && typeof appEvents[d.event] === 'function') {
       appEvents[d.event](d.data || {});
@@ -214,7 +219,11 @@
         text = document.createElement('span');
         var reload = document.createElement('button');
         reload.textContent = 'Reload';
-        reload.onclick = function () { location.reload(); };
+        reload.onclick = function () {
+          // Tell the app this move is the page's own reload, not a move to another site.
+          if (window.parent !== window) window.parent.postMessage({ type: 'pa:reload' }, rt.origin);
+          location.reload();
+        };
         var close = document.createElement('button');
         close.className = 'x';
         close.setAttribute('aria-label', 'Dismiss');

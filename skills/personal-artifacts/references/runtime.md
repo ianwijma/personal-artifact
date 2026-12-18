@@ -109,7 +109,7 @@ await pa.files.put('note-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : 
 | `.code` | Meaning | What the page should say |
 |---|---|---|
 | `denied` | the visitor or browser refused, or there is no microphone | "allow the microphone and try again" |
-| `no_app` | opened as a bare `/embed/` link or a local file | "open the page link" |
+| `no_app` | opened as a bare `/embed/` link, a local file, or embedded in another site | "open the page link" |
 | `busy` | a recording already runs | |
 | `not_supported` | the browser cannot record audio | |
 
