@@ -39,6 +39,7 @@ type shellData struct {
 	Title        string
 	VersionLabel string
 	Version      int64
+	Current      bool // the frame follows the current version (no pinned or compare view)
 	Compare      bool
 	FrameSrc     string
 	EmbedURL     string
@@ -138,6 +139,7 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request) {
 
 	d := shellData{
 		Full: full, Slug: p.Slug, Title: p.Title, VersionLabel: label, Version: shown, Compare: cmp > 0,
+		Current:      cmp == 0 && shown == p.CurrentVersion,
 		FrameSrc:     "/embed/" + frameSeg + "/" + esub + frameQuery,
 		EmbedURL:     strings.TrimRight(s.deps.Config.PublicURL, "/") + "/embed/" + frameSeg + "/",
 		PrintURL:     "/embed/" + frameSeg + "/?_pa=print",
