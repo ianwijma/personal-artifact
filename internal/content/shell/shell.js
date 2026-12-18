@@ -7,6 +7,7 @@
   if (!frame) return;
   var slug = body.getAttribute('data-slug');
   var shown = parseInt(body.getAttribute('data-version'), 10) || 0;
+  var onCurrent = body.getAttribute('data-current') === 'true'; // not a pinned or compare view
   var owner = body.getAttribute('data-owner') === 'true';
   var commentsOn = body.getAttribute('data-comments') === 'true';
   var token = body.getAttribute('data-token') || '';
@@ -599,6 +600,15 @@
       }
       if (u.origin !== location.origin || rest === null || !/^(@\d+(~\d+)?)?\//.test(rest)) return;
       frame.src = u.pathname + u.search;
+    } else if (d.type === 'pa:version') {
+      // The frame reloaded onto a newer version (reload bar): the label follows.
+      var n = d.version;
+      if (!onCurrent || typeof n !== 'number' || n % 1 !== 0 || n <= shown) return;
+      shown = n;
+      Array.prototype.forEach.call(document.querySelectorAll('.ver'), function (v) {
+        var t = v.firstChild;
+        if (t && t.nodeType === 3) t.nodeValue = 'v' + n;
+      });
     } else if (d.type === 'pa:select' && commentsOn && validAnchor(d.anchor)) {
       pickAnchor(d.anchor);
     } else if (d.type === 'pa:selection' && commentsOn) {

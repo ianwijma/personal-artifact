@@ -181,6 +181,13 @@
     window.addEventListener('online', recheck);
   });
 
+  // The bar's Reload reloads only this frame: tell the app shell which version
+  // is now shown, so its version label follows.
+  rt.features.push(function () {
+    if (printing || !rt.current || !rt.version || window.parent === window) return;
+    window.parent.postMessage({ type: 'pa:version', version: rt.version }, rt.origin);
+  });
+
   // --- Comments (M5): text anchors shared by review mode and the viewer UI ---
   var SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, TEMPLATE: 1 };
 
