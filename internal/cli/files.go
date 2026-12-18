@@ -153,7 +153,8 @@ func (a *app) files(args []string) error {
 			if !fileNameRe.MatchString(n) {
 				return usageErr("bad file name %q", n)
 			}
-			if _, err := os.Stat(filepath.Join(out, n)); err == nil && !force {
+			// Lstat: a link counts as existing too, also one that points nowhere.
+			if _, err := os.Lstat(filepath.Join(out, n)); err == nil && !force {
 				return usageErr("%s exists (use --force to overwrite)", filepath.Join(out, n))
 			}
 		}

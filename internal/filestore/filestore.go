@@ -99,8 +99,15 @@ func CleanType(h string) string {
 	if out := mime.FormatMediaType(mt, params); out != "" && len(out) <= 200 {
 		return out
 	}
+	if len(mt) > 200 {
+		return "application/octet-stream"
+	}
 	return mt
 }
+
+// MaxFiles is the highest number of stored files of one page: a row costs more
+// than the bytes of a tiny file, which is all the size limit counts.
+const MaxFiles = 10000
 
 // Store writes and reads stored files.
 type Store struct {
@@ -148,12 +155,15 @@ func (s *Store) Put(ctx context.Context, p db.Page, name, contentType string, bo
 	full := &Error{http.StatusRequestEntityTooLarge, "quota_exceeded",
 		fmt.Sprintf("page file storage is full (limit %d MB)", l.MaxPageBytes>>20)}
 	// Early check, so a full page costs no blob write; PutPageFile checks again in its transaction.
-	_, used, err := s.DB.PageFilesUsage(ctx, p.ID)
+	count, used, err := s.DB.PageFilesUsage(ctx, p.ID)
 	if err != nil {
 		return db.PageFile{}, nil, err
 	}
 	if old, err := s.DB.GetPageFile(ctx, p.ID, name); err == nil {
 		used -= old.Size
+	} else if count >= MaxFiles {
+		return db.PageFile{}, &Error{http.StatusRequestEntityTooLarge, "quota_exceeded",
+			fmt.Sprintf("page file storage is full (limit %d files)", MaxFiles)}, nil
 	}
 	if used+n > l.MaxPageBytes {
 		return db.PageFile{}, full, nil
@@ -195,6 +205,76 @@ type Server struct {
 	Logger  interface {
 		Error(msg string, args ...any)
 	}
+
+	mu       sync.Mutex
+	inflight int               // page uploads running now, server-wide
+	written  map[int64]*budget // page id -> bytes received in the current window
+}
+
+// A page token of a public page is in anybody's hands, so page uploads are
+// bounded apart from the size limits:
+//   - a replaced file's old blob stays on disk until blob GC (an hour), and the
+//     size limit only counts what is stored now. So a page takes at most twice
+//     its page limit in upload bytes per window;
+//   - an upload spools to a temp file while its body comes in. So only a few
+//     run at once, and a body has a deadline.
+const (
+	maxInflight  = 8
+	budgetWindow = time.Hour
+)
+
+type budget struct {
+	start time.Time
+	bytes int64
+}
+
+// admit takes an upload slot; false means the page's write budget is used up
+// or too many uploads are running.
+func (s *Server) admit(pageID, maxPageBytes int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b := s.written[pageID]; b != nil {
+		if time.Since(b.start) >= budgetWindow {
+			delete(s.written, pageID)
+		} else if b.bytes >= 2*maxPageBytes {
+			return false
+		}
+	}
+	if s.inflight >= maxInflight {
+		return false
+	}
+	s.inflight++
+	return true
+}
+
+// release gives the slot back and charges the bytes that came in.
+func (s *Server) release(pageID, n int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.inflight--
+	if n <= 0 {
+		return
+	}
+	if s.written == nil {
+		s.written = map[int64]*budget{}
+	}
+	b := s.written[pageID]
+	if b == nil {
+		b = &budget{start: time.Now()}
+		s.written[pageID] = b
+	}
+	b.bytes += n
+}
+
+type countReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }
 
 // Handle expects PathValue "id" and "name".
@@ -223,7 +303,18 @@ func (s *Server) Handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Limiter.Fail(limKey) // one write counted
-	f, e, err := s.Store.Put(r.Context(), p, r.PathValue("name"), r.Header.Get("Content-Type"), r.Body)
+	l := LimitsFor(s.Store.Config, p)
+	if !s.admit(p.ID, l.MaxPageBytes) {
+		auth.WriteError(w, http.StatusTooManyRequests, "rate_limited", "too many file writes for this page, try again later")
+		return
+	}
+	body := &countReader{r: r.Body}
+	defer func() { s.release(p.ID, body.n) }()
+	// A minute, plus time for the largest allowed file at 100 KB/s. Not every
+	// ResponseWriter can set it (tests).
+	_ = http.NewResponseController(w).SetReadDeadline(
+		time.Now().Add(time.Minute + time.Duration(l.MaxFileBytes/(100<<10))*time.Second))
+	f, e, err := s.Store.Put(r.Context(), p, r.PathValue("name"), r.Header.Get("Content-Type"), body)
 	if e != nil {
 		auth.WriteError(w, e.Status, e.Code, e.Msg)
 		return

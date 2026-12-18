@@ -97,6 +97,24 @@ func TestPageFileStore(t *testing.T) {
 	}
 }
 
+// Replacing a file over and over leaves old blobs on disk until blob GC, so a
+// page takes at most twice its page limit in upload bytes per hour.
+func TestPageFileWriteBudget(t *testing.T) {
+	e := newEnv(t, func(c *config.Config) {
+		c.Runtime, c.PageTokenTTL = true, time.Hour
+		c.FilesMaxFileMB, c.FilesMaxMBPage = 1, 1
+	})
+	p := e.seed("pub", db.SharePublic, map[string]string{"index.html": "<head></head>"})
+	e.allow(p, db.PermFiles)
+	tok := e.pageToken(p, runtime.KindPublic)
+	for i, want := range []int{200, 200, 429, 429} {
+		body := strings.Repeat(string(rune('a'+i)), 1<<20) // new content each time
+		if rec, m := e.pa("PUT", "/_pa/files/pub/same", tok, body, ""); rec.Code != want {
+			t.Fatalf("write %d: %d, want %d (%v)", i+1, rec.Code, want, m)
+		}
+	}
+}
+
 // The shell asks /_pa/app whether a call really comes from this page (D43).
 func TestAppPermissions(t *testing.T) {
 	e := newEnv(t, func(c *config.Config) { c.Runtime, c.PageTokenTTL = true, time.Hour })

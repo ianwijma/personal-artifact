@@ -66,7 +66,7 @@ await pa.files.put('report.csv', 'a,b\n1,2', { type: 'text/csv' });      // stri
 - The page can only write. It cannot read, list or delete stored files. Keep what the page must show again in memory or in `pa.data`.
 - Same name overwrites, and every visitor can write. Use a unique name per file (time stamp or random part).
 - Names: `[A-Za-z0-9._-]`, 1 to 128 characters, first character a letter or digit. No folders.
-- Limits (defaults): 5 MB per file, 100 MB per page. Too large rejects with `.status === 413`, `.code === 'quota_exceeded'`. 60 writes per minute per visitor (`429`).
+- Limits (defaults): 5 MB per file, 100 MB per page. Too large rejects with `.status === 413`, `.code === 'quota_exceeded'`. 60 writes per minute per visitor, and per page at most twice its page limit in upload bytes per hour (`429`, `.code === 'rate_limited'`: tell the visitor to try again later). At most 10000 files per page.
 - The owner can raise or lower the limits per page: `pa files <slug> limit --file-mb 20 --page-mb 500` (`default` resets), `pa publish ... --file-mb 20 --page-mb 500`, or on the settings page.
 
 You (the agent) and the owner get the files back:
