@@ -13,7 +13,7 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 |---|---|---|
 | `pa login --server URL` | token from stdin, checks whoami, saves config | `{server, token_label}` |
 | `pa whoami` | check server and token | `{server, token_label}` |
-| `pa publish <file\|dir> [--id id] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin] [--allow microphone] [--file-mb N] [--page-mb N]` | no `--id` creates a new page (server gives the ID, in `slug`); `--id` updates that page (unknown id: exit 4); `--slug` is a usage error; tar.gz upload; skips `.git/` and `.DS_Store`; a single file is packed under its base name; `--allow` sets the page permissions, `--file-mb`/`--page-mb` the file storage limits (see `runtime.md`) | Publish result (+ `warnings`) |
+| `pa publish <file\|dir> [--id id] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin] [--allow data,files] [--file-mb N] [--page-mb N]` | no `--id` creates a new page (server gives the ID, in `slug`); `--id` updates that page (unknown id: exit 4); `--slug` is a usage error; tar.gz upload; skips `.git/` and `.DS_Store`; a single file is packed under its base name; `--allow` turns on server storage for the page (`data` for `pa.data`, `files` for `pa.files`; off by default; `none` clears), `--file-mb`/`--page-mb` the file storage limits (see `runtime.md`) | Publish result (+ `warnings`) |
 | `pa list [--q text] [--tag t] [--account a] [--trash] [--limit n]` | list pages | `{pages:[Page], next_cursor}` |
 | `pa info <slug>` | one page | `Page` |
 | `pa versions <slug>` | version history | `{versions:[{number, created_at, account, size_bytes, current, ...}]}` |
@@ -35,7 +35,7 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 | `pa data <slug> list [--prefix p]` / `get <key>` | read the page data store (see `runtime.md`) | `{items:[{key, value, updated_at}]}` / `{key, value, updated_at}` |
 | `pa data <slug> set <key> --value-stdin` | write a JSON value read from stdin | `{key, value, updated_at}` |
 | `pa data <slug> rm <key>` / `clear` | delete one key / every key | `{key, deleted:true}` / `{slug, cleared:true}` |
-| `pa allow <slug> [microphone... \| none]` | set the page permissions (the whole list); no permission shows the current list. `microphone` lets the page use `pa.microphone` | `Page` (see `allow`) |
+| `pa allow <slug> [data] [files] \| none` | server storage switches of the page, off by default: `data` lets the page use `pa.data`, `files` lets it use `pa.files`. Sets the whole list (`pa allow <slug> data files` for both); no argument shows the current list | `Page` (see `allow`) |
 | `pa files <slug> list` | files the page stored with `pa.files.put` | `{files:[{name, size, content_type, created_at, updated_at}], count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` |
 | `pa files <slug> get <name>... \| --all [--out dir] [--force]` | download stored files; default out `.`; refuses to overwrite without `--force` | `{slug, files:[{name, path, size, content_type}]}` |
 | `pa files <slug> put <file> [--name n]` | store a local file | `{name, size, content_type, created_at, updated_at}` |
@@ -56,7 +56,7 @@ Server-side only: `pa serve`, `pa admin token create --label L`, `pa admin hash-
 
 Publish result / `Page` core fields:
 `slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, share_expires_at?, expires_at, trashed_at, tags, account, updated_at, views_30d, views_total, last_viewed_at, size_bytes, allow, files, warnings?`.
-`size_bytes` is the size of the current version. `allow` is the list of page permissions. `files` is `{count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` for the files the page stored.
+`size_bytes` is the size of the current version. `allow` is the list of server storage switches that are on (`data`, `files`). `files` is `{enabled, count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` for the files the page stored.
 `url` is `<server>/page/<slug>` (framed view; bare content is `/embed/<slug>/`). `created:false` means no new version (exit 0); a change of only title, tags or expiry still updates the page.
 
 Share modes: `private` (owner only), `link` (secret URL), `password`, `public`.

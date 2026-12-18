@@ -385,7 +385,8 @@
       holder.appendChild(ul2);
       var foot = el('div', '', 'acts');
       foot.appendChild(el('span', 'Max ' + st.max_file_mb + ' MB per file.', 'mut'));
-      var set = el('a', 'Limits and permissions', 'lnk');
+      if (!st.enabled) foot.appendChild(el('span', 'File storage is off for this page.', 'mut'));
+      var set = el('a', 'Storage settings', 'lnk');
       set.href = '/details/' + encodeURIComponent(slug) + '#storage';
       foot.appendChild(set);
       holder.appendChild(foot);
@@ -668,16 +669,23 @@
   }
   function appErr(name, code, message) { return { name: name, code: code, message: message }; }
   // The frame can navigate to another site, so a call is only served with a valid page
-  // token of this page, and the server says what the page may use right now (D44).
-  function permitted(tok, perm) {
-    if (typeof tok !== 'string' || !tok) return Promise.reject(appErr('NotAllowedError', 'not_allowed', 'no page token'));
+  // token of this page: the server checks it.
+  function fromPage(tok) {
+    var no = appErr('NotAllowedError', 'not_allowed', 'not a call from this page');
+    if (typeof tok !== 'string' || !tok) return Promise.reject(no);
     return fetch('/_pa/app/' + encodeURIComponent(slug), { headers: { Authorization: 'PA-Page ' + tok }, credentials: 'omit' })
-      .then(function (res) { return res.ok ? res.json() : { allow: [] }; })
-      .then(function (d) {
-        if ((d.allow || []).indexOf(perm) === -1) {
-          throw appErr('NotAllowedError', 'not_allowed', 'this page has no ' + perm + ' permission (owner: pa allow ' + slug + ' ' + perm + ')');
-        }
-      });
+      .then(function (res) { if (!res.ok) throw no; });
+  }
+  // Device features have no page setting (D48). The browser asks once for the whole
+  // server, so the app asks a visitor once per page; the owner is not asked.
+  function consent(what) {
+    if (owner) return;
+    var key = 'pa-ok:' + slug + ':' + what;
+    try { if (localStorage.getItem(key) === '1') return; } catch (e) { /* ask every time */ }
+    if (!window.confirm('This page wants to use your ' + what + '. Allow?')) {
+      throw appErr('NotAllowedError', 'denied', 'the visitor did not allow the ' + what);
+    }
+    try { localStorage.setItem(key, '1'); } catch (e) { /* ask again next time */ }
   }
 
   // Microphone: the shell records, shows the Recording pill and hands the audio to the page.
@@ -743,8 +751,10 @@
   var appMethods = {
     'microphone.start': function (args, tok) {
       var seq = docSeq;
-      return permitted(tok, 'microphone').then(function () {
+      return fromPage(tok).then(function () {
         if (seq !== docSeq) throw appErr('AbortError', 'cancelled', 'the page that asked is gone');
+        if (mic) throw appErr('InvalidStateError', 'busy', 'a recording is already running');
+        consent('microphone');
         return micStart(args);
       });
     },

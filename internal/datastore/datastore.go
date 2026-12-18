@@ -125,6 +125,10 @@ func (s *Server) Handle(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "unauthorized", "invalid page token")
 		return
 	}
+	if !p.Allows(db.PermData) {
+		fail(w, http.StatusForbidden, "not_enabled", "the data store is off for this page (owner: pa allow "+p.Slug+" data)")
+		return
+	}
 	key := r.PathValue("key")
 	if key == "" {
 		if r.Method != http.MethodGet {

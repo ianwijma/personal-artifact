@@ -70,14 +70,15 @@
 </div>
 
 <section class="panel" id="storage">
-<h2>Permissions and file storage</h2>
+<h2>Server storage</h2>
 <form data-api="{{$api}}" data-method="PATCH">
-<label class="chk"><input type="checkbox" name="allow" data-in-list value="microphone"{{if has $p.Allow "microphone"}} checked{{end}}><span>Microphone<small>The page may record audio with pa.microphone. The visitor is still asked by the browser.</small></span></label>
+<label class="chk"><input type="checkbox" name="allow" data-in-list value="data"{{if has $p.Allow "data"}} checked{{end}}><span>Data store<small>The page may keep small data on the server with pa.data.</small></span></label>
+<label class="chk"><input type="checkbox" name="allow" data-in-list value="files"{{if has $p.Allow "files"}} checked{{end}}><span>File storage<small>The page may store files on the server with pa.files (a recording, an upload).</small></span></label>
 <div class="cols">
 <label>Max size per stored file (MB)<input type="text" inputmode="numeric" name="files_max_file_mb" data-null-empty data-int value="{{if $p.Files.CustomFileLimit}}{{$p.Files.MaxFileMB}}{{end}}" placeholder="server default{{if not $p.Files.CustomFileLimit}} ({{$p.Files.MaxFileMB}}){{end}}"></label>
 <label>Max stored files per page, total (MB)<input type="text" inputmode="numeric" name="files_max_page_mb" data-null-empty data-int value="{{if $p.Files.CustomPageLimit}}{{$p.Files.MaxPageMB}}{{end}}" placeholder="server default{{if not $p.Files.CustomPageLimit}} ({{$p.Files.MaxPageMB}}){{end}}"></label>
 </div>
-<button type="submit" class="p">Save permissions and limits</button>
+<button type="submit" class="p">Save storage settings</button>
 </form>
 </section>
 {{end}}

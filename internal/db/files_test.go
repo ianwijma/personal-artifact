@@ -89,15 +89,15 @@ func TestPageSettings(t *testing.T) {
 	ctx := context.Background()
 	id, _ := d.CreatePage(ctx, "p", "P", nil)
 	p, _ := d.GetPageByID(ctx, id)
-	if p.Allow != "" || p.FilesMaxFileMB != nil || p.FilesMaxPageMB != nil || p.Allows(PermMicrophone) {
+	if p.Allow != "" || p.FilesMaxFileMB != nil || p.FilesMaxPageMB != nil || p.Allows(PermFiles) {
 		t.Fatalf("defaults: %+v", p)
 	}
-	allow, n := PermMicrophone, int64(25)
+	allow, n := PermFiles, int64(25)
 	if err := d.UpdatePage(ctx, id, PagePatch{Allow: &allow, FilesMaxFileMB: &n}); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = d.GetPageByID(ctx, id)
-	if !p.Allows(PermMicrophone) || p.FilesMaxFileMB == nil || *p.FilesMaxFileMB != 25 || p.FilesMaxPageMB != nil {
+	if !p.Allows(PermFiles) || p.FilesMaxFileMB == nil || *p.FilesMaxFileMB != 25 || p.FilesMaxPageMB != nil {
 		t.Fatalf("set: %+v", p)
 	}
 	if err := d.UpdatePage(ctx, id, PagePatch{ClearFilesMaxFileMB: true}); err != nil {

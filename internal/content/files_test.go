@@ -30,6 +30,14 @@ func (e *env) pa(method, path, token, body, ctype string) (*httptest.ResponseRec
 	return rec, m
 }
 
+// allow turns server features on for a page (D47).
+func (e *env) allow(p db.Page, features string) {
+	e.t.Helper()
+	if err := e.db.UpdatePage(e.t.Context(), p.ID, db.PagePatch{Allow: &features}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 // A page stores files with its page token; it cannot read them back (D45).
 func TestPageFileStore(t *testing.T) {
 	e := newEnv(t, func(c *config.Config) {
@@ -39,6 +47,12 @@ func TestPageFileStore(t *testing.T) {
 	p := e.seed("pub", db.SharePublic, map[string]string{"index.html": "<head></head>"})
 	other := e.seed("other", db.SharePublic, map[string]string{"index.html": "<head></head>"})
 	tok := e.pageToken(p, runtime.KindPublic)
+
+	// off by default (D47): the owner turns file storage on per page
+	if rec, m := e.pa("PUT", "/_pa/files/pub/a.webm", tok, "x", "audio/webm"); rec.Code != 403 || m["error"].(map[string]any)["code"] != "not_enabled" {
+		t.Fatalf("off by default: %d %v", rec.Code, m)
+	}
+	e.allow(p, db.PermFiles)
 
 	if rec, _ := e.pa("PUT", "/_pa/files/pub/a.webm", "", "x", "audio/webm"); rec.Code != 401 {
 		t.Errorf("no token: %d", rec.Code)
@@ -83,7 +97,7 @@ func TestPageFileStore(t *testing.T) {
 	}
 }
 
-// The shell asks /_pa/app what a page may use before it acts for it (D44).
+// The shell asks /_pa/app whether a call really comes from this page (D43).
 func TestAppPermissions(t *testing.T) {
 	e := newEnv(t, func(c *config.Config) { c.Runtime, c.PageTokenTTL = true, time.Hour })
 	p := e.seed("pub", db.SharePublic, map[string]string{"index.html": "<head></head>"})
@@ -96,20 +110,17 @@ func TestAppPermissions(t *testing.T) {
 	if rec.Code != 200 || len(m["allow"].([]any)) != 0 {
 		t.Fatalf("default: %d %v", rec.Code, m)
 	}
-	allow := db.PermMicrophone
-	if err := e.db.UpdatePage(t.Context(), p.ID, db.PagePatch{Allow: &allow}); err != nil {
-		t.Fatal(err)
-	}
+	e.allow(p, db.PermFiles)
 	_, m = e.pa("GET", "/_pa/app/pub", tok, "", "")
-	if l, _ := m["allow"].([]any); len(l) != 1 || l[0] != "microphone" {
+	if l, _ := m["allow"].([]any); len(l) != 1 || l[0] != "files" {
 		t.Fatalf("allowed: %v", m)
 	}
 	if rec, _ := e.pa("POST", "/_pa/app/pub", tok, "", ""); rec.Code != 405 {
 		t.Errorf("POST: %d", rec.Code)
 	}
 
-	// The page's own frame stays locked whatever the permission: the browser
-	// refuses the microphone in an opaque origin, the shell records instead.
+	// The page's own frame stays locked: the browser refuses the microphone in
+	// an opaque origin, the shell records instead.
 	h := e.get("/embed/pub/").Header()
 	if got := h.Get("Permissions-Policy"); !strings.Contains(got, "microphone=()") {
 		t.Errorf("Permissions-Policy = %q", got)

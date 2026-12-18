@@ -19,9 +19,9 @@ func (a *API) fileStore() *filestore.Store {
 	return &filestore.Store{Config: a.deps.Config, DB: a.deps.DB, Blob: a.deps.Blob, BlobMu: a.deps.BlobMu}
 }
 
-// --- page settings: app permissions (D44) and file storage limits (D46) ---
+// --- page settings: server features (D47) and file storage limits (D46) ---
 
-// normAllow validates, dedupes and sorts app permissions.
+// normAllow validates, dedupes and sorts server features.
 func normAllow(in []string) ([]string, *apiErr) {
 	seen := map[string]bool{}
 	out := []string{}
@@ -31,7 +31,7 @@ func normAllow(in []string) ([]string, *apiErr) {
 			known = known || p == s
 		}
 		if !known {
-			return nil, invalid("invalid_allow", "unknown permission "+strconv.Quote(s)+" (known: "+strings.Join(db.Permissions, ", ")+")")
+			return nil, invalid("invalid_allow", "unknown feature "+strconv.Quote(s)+" (known: "+strings.Join(db.Permissions, ", ")+")")
 		}
 		if !seen[s] {
 			seen[s] = true
@@ -96,6 +96,7 @@ func settingsPatch(p db.Page, allow *[]string, maxFile, maxPage json.RawMessage,
 
 // filesOut is the file storage summary of a page.
 type filesOut struct {
+	Enabled   bool  `json:"enabled"` // the page may store files (D47)
 	Count     int64 `json:"count"`
 	Bytes     int64 `json:"bytes"`
 	MaxFileMB int64 `json:"max_file_mb"`
@@ -107,7 +108,7 @@ type filesOut struct {
 
 func (a *API) filesOut(p db.Page, count, bytes int64) filesOut {
 	fmb, pmb := filestore.LimitsMB(a.deps.Config, p)
-	return filesOut{Count: count, Bytes: bytes, MaxFileMB: fmb, MaxPageMB: pmb,
+	return filesOut{Enabled: p.Allows(db.PermFiles), Count: count, Bytes: bytes, MaxFileMB: fmb, MaxPageMB: pmb,
 		CustomFileLimit: p.FilesMaxFileMB != nil, CustomPageLimit: p.FilesMaxPageMB != nil}
 }
 

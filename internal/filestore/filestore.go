@@ -213,6 +213,10 @@ func (s *Server) Handle(w http.ResponseWriter, r *http.Request) {
 		auth.WriteError(w, http.StatusMethodNotAllowed, "invalid_method", "PUT only: a page can store files, only the owner reads them")
 		return
 	}
+	if !p.Allows(db.PermFiles) {
+		auth.WriteError(w, http.StatusForbidden, "not_enabled", "file storage is off for this page (owner: pa allow "+p.Slug+" files)")
+		return
+	}
 	limKey := s.Client(r) + "|" + p.Slug
 	if s.Limiter.Blocked(limKey) {
 		auth.WriteError(w, http.StatusTooManyRequests, "rate_limited", "too many writes, try again later")

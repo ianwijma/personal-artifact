@@ -1,7 +1,10 @@
--- Page permissions and page file storage (D43-D46).
+-- Page server features and page file storage (D43-D48).
 
--- Space separated app permissions of the page, e.g. "microphone". Empty = none.
+-- Space separated server features the page may use: "data" (pa.data), "files"
+-- (pa.files). Empty = none (D47).
 ALTER TABLE pages ADD COLUMN allow TEXT NOT NULL DEFAULT '';
+-- Pages that already keep data keep working.
+UPDATE pages SET allow = 'data' WHERE id IN (SELECT page_id FROM page_data);
 -- Per-page file storage limits in MB. NULL = the server default.
 ALTER TABLE pages ADD COLUMN files_max_file_mb INTEGER;
 ALTER TABLE pages ADD COLUMN files_max_page_mb INTEGER;

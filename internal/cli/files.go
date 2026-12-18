@@ -17,7 +17,7 @@ import (
 // again before it becomes a local path.
 var fileNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
-// allowList turns --allow values ("microphone", "a,b", "none") into the API list.
+// allowList turns --allow values ("files", "data,files", "none") into the API list.
 func allowList(vals []string) ([]string, error) {
 	out := []string{}
 	none := false
@@ -50,8 +50,8 @@ func limitArg(flagName, v string) (any, error) {
 	return n, nil
 }
 
-// allow handles `pa allow <slug> [<permission>... | none]`: the app permissions
-// of a page (e.g. microphone). Without a permission it prints the current ones.
+// allow handles `pa allow <slug> [<feature>... | none]`: the server features of
+// a page (data, files; D47). Without a feature it prints the current ones.
 func (a *app) allow(args []string) error {
 	pos, err := a.parse("allow", args, nil)
 	if err != nil {

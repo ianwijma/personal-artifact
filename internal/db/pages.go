@@ -21,12 +21,16 @@ const (
 	TrashIdle    = "idle"
 )
 
-// App permissions a page can be given (D44). The app shell does the work for
-// the page; the page's own frame stays locked.
-const PermMicrophone = "microphone"
+// Server features a page can be given (D47): what lets page code store things
+// on the server. Off by default, one switch each. Device features (microphone)
+// have no switch: the app asks the visitor instead (D48).
+const (
+	PermData  = "data"  // pa.data, the key-value store
+	PermFiles = "files" // pa.files, file storage
+)
 
-// Permissions lists every known app permission.
-var Permissions = []string{PermMicrophone}
+// Permissions lists every known server feature.
+var Permissions = []string{PermData, PermFiles}
 
 // Page is a pages row.
 type Page struct {
@@ -54,14 +58,14 @@ type Page struct {
 	// M5
 	ViewerComments bool
 
-	// Allow is the page's app permissions, space separated (D44), e.g. "microphone".
+	// Allow is the page's server features, space separated (D47), e.g. "data files".
 	Allow string
 	// File storage limits in MB (D46); nil = the server default.
 	FilesMaxFileMB *int64
 	FilesMaxPageMB *int64
 }
 
-// Allows reports whether the page has the app permission.
+// Allows reports whether the server feature is on for the page.
 func (p Page) Allows(perm string) bool {
 	for _, a := range strings.Fields(p.Allow) {
 		if a == perm {

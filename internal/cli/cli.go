@@ -28,7 +28,7 @@ client commands:
   whoami
   publish <file|dir> [--id id] [--title t] [--tag x]... [--expire 7d|date|never]
                      [--share mode] [--password-stdin]
-                     [--allow microphone|none] [--file-mb N] [--page-mb N]
+                     [--allow data,files|none] [--file-mb N] [--page-mb N]
   list [--q] [--tag] [--account] [--trash] [--limit]
   info <slug>
   versions <slug>
@@ -48,7 +48,7 @@ client commands:
   data <slug> list [--prefix p] | get <key> | set <key> --value-stdin | rm <key> | clear
   files <slug> list | get <name>... [--all] [--out dir] [--force] | put <file> [--name n]
                | rm <name> | clear | limit [--file-mb N|default] [--page-mb N|default]
-  allow <slug> [microphone... | none]
+  allow <slug> [data] [files] | none   server features the page may use (off by default)
   secret list | set <name> --upstream URL (--header "Name: tmpl" | --query name)
                 [--rate N] --value-stdin | rm <name> | attach <name> <slug> | detach <name> <slug>
   rm <slug>

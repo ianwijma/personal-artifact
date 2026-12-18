@@ -73,7 +73,7 @@ func TestFiles(t *testing.T) {
 		"put no file":   {[]string{"files", "pg", "put", filepath.Join(root, "nope")}, 2},
 		"missing page":  {[]string{"files", "nopage", "list"}, 4},
 		"allow unknown": {[]string{"allow", "pg", "usb"}, 6},
-		"allow mixed":   {[]string{"allow", "pg", "none", "microphone"}, 2},
+		"allow mixed":   {[]string{"allow", "pg", "none", "files"}, 2},
 	} {
 		if code, _ := e.js("", c.args...); code != c.want {
 			t.Errorf("%s: exit %d, want %d", name, code, c.want)
@@ -85,8 +85,8 @@ func TestAllow(t *testing.T) {
 	e := newEnv(t)
 	root := t.TempDir()
 	write(t, filepath.Join(root, "p.md"), "# One\n")
-	m := e.pub("pg", filepath.Join(root, "p.md"), "--allow", "microphone", "--file-mb", "9")
-	if l, _ := m["allow"].([]any); len(l) != 1 || l[0] != "microphone" || m["files"].(map[string]any)["max_file_mb"] != float64(9) {
+	m := e.pub("pg", filepath.Join(root, "p.md"), "--allow", "files", "--file-mb", "9")
+	if l, _ := m["allow"].([]any); len(l) != 1 || l[0] != "files" || m["files"].(map[string]any)["max_file_mb"] != float64(9) {
 		t.Fatalf("publish --allow: %v", m)
 	}
 	if m = e.ok("", "allow", "pg"); len(m["allow"].([]any)) != 1 {
@@ -95,7 +95,7 @@ func TestAllow(t *testing.T) {
 	if m = e.ok("", "allow", "pg", "none"); len(m["allow"].([]any)) != 0 {
 		t.Errorf("none: %v", m)
 	}
-	if m = e.ok("", "allow", "pg", "microphone"); len(m["allow"].([]any)) != 1 {
+	if m = e.ok("", "allow", "pg", "files"); len(m["allow"].([]any)) != 1 {
 		t.Errorf("set: %v", m)
 	}
 	// Publishing again without --allow keeps the permission.

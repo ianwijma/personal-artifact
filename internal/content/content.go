@@ -153,10 +153,10 @@ func (s *Server) verifyPage(r *http.Request) (runtime.Claims, db.Page, bool) {
 	return c, p, true
 }
 
-// appPermissions handles GET /_pa/app/<id>: the app permissions of the page
-// (D44). The app shell asks it with the page token a frame sent along with an
-// app call, so the shell only acts for a document that really is this page
-// (a frame can navigate away to another site) and for what the page may use now.
+// appPermissions handles GET /_pa/app/<id>: is this a valid page token of the
+// page, and which server features are on (D47). The app shell asks it with the
+// page token a frame sent along with an app call, so the shell only acts for a
+// document that really is this page (a frame can navigate away to another site).
 func (s *Server) appPermissions(w http.ResponseWriter, r *http.Request) {
 	if runtime.Preflight(w, r) {
 		return

@@ -153,7 +153,7 @@ Added by later milestones (same auth rules):
 | M7 | `PUT/DELETE /api/v1/secrets/{name}/pages/{slug}` | | attach/detach secret to a page |
 | D45 | `GET/DELETE /api/v1/pages/{slug}/files`, `GET/PUT/DELETE /api/v1/pages/{slug}/files/{name}` | raw bytes | owner view of the files stored by the page (section 26) |
 | D45 | `GET /api/v1/pages/{slug}/versions/{n\|current}/files` | | `{version, entry, size_bytes, files:[{path, size, content_type, role}]}`: the page's own files |
-| D44, D46 | `PATCH /api/v1/pages/{slug}` | `{allow?:[...], files_max_file_mb?: N\|null, files_max_page_mb?: N\|null}` | app permissions and storage limits (`null` = server default); also accepted in publish `meta` |
+| D46, D47 | `PATCH /api/v1/pages/{slug}` | `{allow?:[...], files_max_file_mb?: N\|null, files_max_page_mb?: N\|null}` | server feature switches (`data`, `files`) and storage limits (`null` = server default); also accepted in publish `meta` |
 
 Publish `meta`: `{id?, title?, tags?[], expire?: "7d"|"<RFC3339>"|"never", share?: mode, password?}` (D28).
 - No `id`: create a new page with a new server-given random ID. `id`: update that page; unknown id `404 not_found` (never creates).
@@ -377,8 +377,8 @@ Added by later milestones:
 | M7 | `pa data <slug> list\|get <key>\|set <key> --value-stdin\|rm <key>\|clear` | `{items:[{key, value, updated_at}]}` / item |
 | M7 | `pa secret list\|set <name> --upstream URL --header "Name: tmpl"\|--query name --value-stdin\|rm <name>` | secret metadata, never the value |
 | M7 | `pa secret attach\|detach <name> <slug>` | `{name, pages:[...]}` |
-| D44 | `pa allow <slug> [microphone...\|none]` | `Page` (see `allow`); no permission argument shows the current list |
-| D44-D46 | `pa publish ... [--allow microphone] [--file-mb N] [--page-mb N]` | Publish result |
+| D47 | `pa allow <slug> [data] [files] \| none` | `Page` (see `allow`); sets the whole list of server feature switches; no feature argument shows the current list |
+| D46, D47 | `pa publish ... [--allow data,files] [--file-mb N] [--page-mb N]` | Publish result |
 | D45 | `pa files <slug> list` | `{files:[{name, size, content_type, created_at, updated_at}], count, bytes, max_file_mb, max_page_mb}` |
 | D45 | `pa files <slug> get <name>... \| --all [--out dir] [--force]` | `{slug, files:[{name, path, size, content_type}]}` |
 | D45 | `pa files <slug> put <file> [--name n]` / `rm <name>` / `clear` | file item / `{name, deleted:true}` / `{slug, cleared:true}` |
@@ -479,7 +479,7 @@ skills/personal-artifacts/
   references/cli.md     # full command table, JSON shapes, exit codes (copied from section 10)
   references/pages.md   # page rules: relative paths, allowed CDNs, storage try/catch, share modes, expiry
   references/feedback.md   # M5: read comments, reply, resolve, republish loop
-  references/runtime.md    # M7: window.pa.data and window.pa.fetch; D43-D46: pa.files and pa.microphone
+  references/runtime.md    # M7: window.pa.data and window.pa.fetch; D43-D48: pa.files, pa.microphone and the storage switches
 ```
 
 Each milestone that adds CLI commands also updates the skill and `references/cli.md` in the same task.
@@ -493,7 +493,7 @@ SKILL.md content rules:
 - On exit 3, run `pa whoami` once, then tell the user to run `pa login`.
 - M5: when the user says they left feedback, run `pa comments <slug> --state open --json`, change the page, republish with `--id <slug>`, then `pa comments reply` and `resolve` per comment.
 - M7: pages that need an API key use `window.pa.fetch("<secret-name>", path, init)`; never put keys in page files, argv or chat. Secret values come from the user via `pa secret set ... --value-stdin`.
-- D43-D46: a page records audio with `pa.microphone.record()` (publish with `--allow microphone`) and stores files with `pa.files.put()`; the agent fetches them with `pa files <slug> get`.
+- D43-D48: a page records audio with `pa.microphone.record()` and stores files with `pa.files.put()`; the agent fetches them with `pa files <slug> get`. Server storage is off by default: publish with `--allow files` and/or `--allow data`.
 - Exit code table and what to do for each.
 - Keep SKILL.md under ~120 lines; details in `references/`.
 - Distributed by adding the folder as a Skillshare source (owner does this; not a build task).
@@ -526,7 +526,8 @@ SKILL.md content rules:
 | Compare (M6) | golden files: added/removed words, moved paragraph, script/style text ignored, markup unchanged outside marks, added/removed files list, size limit note |
 | Print (M6) | print view has no reload bar or comment UI, print CSS present, `window.print()` called once after load (runtime JS test in a DOM stub) |
 | Data store (M7) | quota, value size, key rules, token required, CORS, purge cleanup |
-| App bridge (D43, D44) | `/_pa/app/<id>` needs a page token and lists the page's permissions; unknown permission rejected by API and CLI. Browser check by hand (fake microphone): record, shell Stop, page without permission refused |
+| App bridge (D43, D48) | `/_pa/app/<id>` needs a page token. Browser check by hand (fake microphone): record, shell Stop, visitor prompt once per page, owner not asked |
+| Feature switches (D47) | `data` and `files` off by default: page calls get 403 `not_enabled` until switched on; unknown feature rejected by API and CLI; owner API works either way |
 | File storage (D45, D46) | page token can only PUT; name rules, empty file, per-file and per-page limit (413), per-page override and reset, owner list/get/delete/clear, blob GC keeps stored files, purge removes them; CLI `pa files`, `pa allow` |
 | Proxy (M7) | SSRF: private IPs, DNS rebinding (resolve once, dial that IP), redirects re-checked; header strip; secret only on attached pages; rate limit; value never in API output or logs |
 
@@ -604,6 +605,7 @@ One shared key-value store per page (D23), shared across its versions; no per-vi
 - Endpoints: `GET/PUT/DELETE /_pa/data/<id>/<key>`, `GET /_pa/data/<id>?prefix=`. ETag = `updated_at`; `If-Match` optional, 412 on mismatch.
 - Key `^[A-Za-z0-9._:-]{1,128}$`. Limits `PA_DATA_MAX_VALUE_KB`, `PA_DATA_MAX_KB_PER_PAGE` (413 `quota_exceeded`). 60 writes per minute per IP per page.
 - Owner side: API, `pa data`, data panel on the gallery details page.
+- Off by default per page since D47: the page needs the `data` switch (`pa allow <slug> data`), else its calls get `403 not_enabled`. Pages that already held data were switched on.
 
 ## 21. Secret-hiding proxy (M7)
 
@@ -738,26 +740,28 @@ Addresses (`<seg>` = `<id>`, `<id>@n` or `<id>@a~b`):
 
 ---
 
-## 25. App bridge and page permissions (D43, D44)
+## 25. App bridge, device features and server feature switches (D43, D47, D48)
 
 Browsers refuse the microphone in the locked frame (opaque origin), whatever `allow` or `Permissions-Policy` says. So the app shell does it for the page.
 
 - Protocol (postMessage): frame to shell `{type:'pa:call', id, method, args, token}`; shell to frame `{type:'pa:result', id, ok, value|error}` and `{type:'pa:event', event, data}`. `error` = `{name, code, message}`.
-- The shell accepts a call only from the frame window. Before a call that needs a permission it asks `GET /_pa/app/<id>` with the page token from the call (`{allow:[...]}`); a bad token or a missing permission is `not_allowed`. So another site loaded in the frame cannot use the bridge.
+- The shell accepts a call only from the frame window. Before it acts it asks `GET /_pa/app/<id>` with the page token from the call; a bad token is `not_allowed`. So another site loaded in the frame cannot use the bridge.
 - Works in `/page/` and `/full/`. On a bare `/embed/` link there is no shell: calls reject with `no_app`.
-- Permissions: `pages.allow`, a list; known value `microphone`; empty by default. Set with publish `--allow`, `pa allow`, `PATCH /api/v1/pages/{slug}` or the settings page. Unknown names: `422`.
+- Device features (microphone; later camera, location) have no page setting (D47). The app asks a visitor once per page with its own prompt ("This page wants to use your microphone. Allow?"), remembered in the shell's `localStorage` per page and feature; the owner is not asked (D48). The browser's own prompt still comes first time per server.
+- Server feature switches (D47): `pages.allow`, a list; known values `data` (`pa.data`, section 20) and `files` (`pa.files`, section 26); empty by default. Set with publish `--allow`, `pa allow`, `PATCH /api/v1/pages/{slug}` or the settings page. Unknown names: `422`. A page call to a feature that is off: `403 not_enabled`. The owner's API and CLI are not switched. The migration turns `data` on for pages that already hold data.
 - Microphone: `pa.microphone.record({maxSeconds})` (default 600, max 3600) resolves when recording runs, with `{mimeType, done, stop(), cancel()}`. `stop()` and `done` give the audio `Blob`. The shell shows a recording pill with a timer and Stop to every visitor while it records; a frame load cancels the recording. One recording at a time (`busy`).
-- Error codes: `no_app`, `not_allowed` (page has no permission), `denied` (visitor or browser refused), `busy`, `not_supported`, `cancelled`, `not_recording`.
+- Error codes: `no_app`, `not_allowed` (not a call from this page), `denied` (visitor or browser refused), `busy`, `not_supported`, `cancelled`, `not_recording`.
 
 ## 26. Page file storage and file explorer (D45, D46)
 
 Binary files a page stores at run time (a recording, an upload). One store per page, shared across its versions.
 
 - Runtime: `pa.files.put(name, data, {type})`; data = Blob, File, ArrayBuffer, typed array or string; resolves with `{name, size, content_type, created_at, updated_at}`. Same name overwrites.
+- Off by default: the page needs the `files` switch (D47), else `403 not_enabled`.
 - Endpoint: `PUT /_pa/files/<id>/<name>` with a page token; any other method `405`. Page code cannot read, list or delete (owner only, D45).
 - Name `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` (422 `invalid_name`); empty body 422 `invalid_body`. 60 writes per minute per IP per page.
 - Limits (D46): per file and per page, in MB. Server defaults `PA_FILES_MAX_FILE_MB` (5) and `PA_FILES_MAX_MB_PER_PAGE` (100); per page override in `pages.files_max_file_mb` / `files_max_page_mb` (NULL = default; max 102400). Over a limit: 413 `quota_exceeded`.
 - Storage: content-addressed blobs like page files; table `page_files`; blob GC counts them as references; purging the page removes them.
 - Owner: API (section 4), `pa files` (list, get, put, rm, clear, limit). Downloads are always attachments (`Content-Disposition: attachment`, `CSP: sandbox`, nosniff): the content came from page code, so it is never rendered on the app origin.
 - File explorer (shell, owner): "Page files" (files of the shown version: path, size, entry mark, link to open) and "Stored by the page" (name, size, date, download, audio player for audio, Delete), with usage against the page limit and a link to the settings page.
-- Settings page: size of the page and of the stored files, panel "Permissions and file storage" (microphone checkbox, limits with "default"), table of stored files. Overview cards show the page size.
+- Settings page: size of the page and of the stored files, panel "Server storage" (switches Data store and File storage, limits with "default"), table of stored files. Overview cards show the page size.

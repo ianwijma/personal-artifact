@@ -2,14 +2,30 @@
 
 Every published HTML page gets a small script that exposes `window.pa`. No build step, no keys in page files.
 
-| Need | Use |
-|---|---|
-| Remember small JSON data | `pa.data` |
-| Store a binary file (recording, upload) | `pa.files.put` |
-| Record audio | `pa.microphone.record` (page needs `--allow microphone`) |
-| Call an API that needs a key | `pa.fetch` |
+| Need | Use | Page switch |
+|---|---|---|
+| Remember small JSON data | `pa.data` | `--allow data` |
+| Store a binary file (recording, upload) | `pa.files.put` | `--allow files` |
+| Record audio | `pa.microphone.record` | none (the app asks the visitor) |
+| Call an API that needs a key | `pa.fetch` | none (`pa secret attach`) |
+
+## Server storage switches
+
+Anything that stores things on the server is **off by default**, one switch per feature and per page. Turn on only what the page uses, at publish or later:
+
+```sh
+pa publish ./page --allow data,files --json   # also works with --id; without --allow the switches stay as they are
+pa allow <slug> data files --json             # sets the whole list; `pa allow <slug> none` turns all off; `pa allow <slug>` shows it
+```
+
+- `data` = `pa.data`, `files` = `pa.files`.
+- Off: the page's calls reject with `.status === 403`, `.code === 'not_enabled'`.
+- The owner can also set the switches on the settings page. `pa data` and `pa files` (owner side) always work.
+- Features that only use the visitor's device (microphone) have no switch.
 
 ## Data store: `pa.data`
+
+Needs the `data` switch (`--allow data`).
 
 One shared key-value store per page, shared by all versions of the page and by everyone who can view it. There is no per-viewer data: do not store anything private in it.
 
@@ -37,6 +53,8 @@ pa data <slug> clear --json
 ```
 
 ## File storage: `pa.files`
+
+Needs the `files` switch (`--allow files`).
 
 For binary files the page makes at run time: a recording, a photo, an upload. One store per page, shared by all versions.
 
@@ -67,11 +85,10 @@ pa files <slug> clear --json
 
 The page's frame is locked, so `navigator.mediaDevices.getUserMedia` always fails in it. The app around the page records for the page instead.
 
-The page needs the permission (off by default):
+No page switch is needed for the microphone. To store the recording the page needs `--allow files`:
 
 ```sh
-pa publish ./recorder --allow microphone --json    # at publish; also works with --id
-pa allow <slug> microphone --json                  # later; `pa allow <slug> none` takes it away; `pa allow <slug>` shows it
+pa publish ./recorder --allow files --json
 ```
 
 ```js
@@ -84,14 +101,13 @@ await pa.files.put('note-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : 
 
 - `rec.stop()` ends the recording and resolves with the Blob. `rec.cancel()` throws the audio away.
 - `rec.done` resolves with the same Blob however the recording ended. The app shows the visitor a "Recording" pill with a Stop button, and `maxSeconds` also ends it, so use `rec.done.then(save)` when the page must always save.
-- The visitor's browser asks for the microphone the first time.
+- The visitor is asked: once per page by the app ("This page wants to use your microphone"; the owner is not asked) and the first time by the browser.
 - Works on `/page/<slug>` and `/full/<slug>` (the links you share). Not on a bare `/embed/` link.
 - One recording at a time. Moving to another file of the page cancels it.
 - Rejections carry `.code`:
 
 | `.code` | Meaning | What the page should say |
 |---|---|---|
-| `not_allowed` | the page has no `microphone` permission | ask the owner: `pa allow <slug> microphone` |
 | `denied` | the visitor or browser refused, or there is no microphone | "allow the microphone and try again" |
 | `no_app` | opened as a bare `/embed/` link or a local file | "open the page link" |
 | `busy` | a recording already runs | |

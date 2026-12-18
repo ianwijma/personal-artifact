@@ -113,7 +113,7 @@ func TestStoredFiles(t *testing.T) {
 func TestAllowAndSizes(t *testing.T) {
 	e := newEnv(t)
 	arch := targz(t, map[string]string{"index.html": helloHTML, "app.js": "1"})
-	code, m := e.publish(map[string]any{"slug": "a", "allow": []string{"microphone"}, "files_max_file_mb": 7}, arch)
+	code, m := e.publish(map[string]any{"slug": "a", "allow": []string{"files"}, "files_max_file_mb": 7}, arch)
 	if code != 201 || len(m["allow"].([]any)) != 1 || m["files"].(map[string]any)["max_file_mb"] != float64(7) ||
 		m["size_bytes"] != float64(len(helloHTML)+1) {
 		t.Fatalf("publish: %d %v", code, m)
@@ -126,7 +126,7 @@ func TestAllowAndSizes(t *testing.T) {
 	if code, m = e.publish(map[string]any{"slug": "a", "allow": []string{}}, arch); code != 200 || len(m["allow"].([]any)) != 0 || m["version"] != float64(1) {
 		t.Fatalf("clear allow: %d %v", code, m)
 	}
-	if code, m = e.json("PATCH", "/api/v1/pages/a", map[string]any{"allow": []string{"microphone", "microphone"}}); code != 200 || len(m["allow"].([]any)) != 1 {
+	if code, m = e.json("PATCH", "/api/v1/pages/a", map[string]any{"allow": []string{"files", "files"}}); code != 200 || len(m["allow"].([]any)) != 1 {
 		t.Fatalf("patch allow: %d %v", code, m)
 	}
 	if code, m = e.json("PATCH", "/api/v1/pages/a", map[string]any{"allow": []string{"camera"}}); code != 422 || errCode(m) != "invalid_allow" {

@@ -38,6 +38,12 @@ func TestDataStore(t *testing.T) {
 	p := e.seed("pub", db.SharePublic, map[string]string{"index.html": "<head></head>"})
 	tok := e.pageToken(p, runtime.KindPublic)
 
+	// off by default (D47): the owner turns the data store on per page
+	if rec, m := e.data("GET", "pub/a", tok, ""); rec.Code != 403 || m["error"].(map[string]any)["code"] != "not_enabled" {
+		t.Fatalf("off by default: %d %v", rec.Code, m)
+	}
+	e.allow(p, db.PermData)
+
 	// token required
 	if rec, _ := e.data("GET", "pub/a", "", ""); rec.Code != 401 {
 		t.Errorf("no token: %d", rec.Code)
@@ -130,6 +136,7 @@ func TestDataStoreRateLimitAndPurge(t *testing.T) {
 		c.DataMaxValKB, c.DataMaxKBPage = 1, 64
 	})
 	p := e.seed("pub", db.SharePublic, map[string]string{"index.html": "<head></head>"})
+	e.allow(p, db.PermData)
 	tok := e.pageToken(p, runtime.KindPublic)
 	for i := 0; i < 60; i++ {
 		if rec, _ := e.data("PUT", "pub/k", tok, `1`); rec.Code != 200 {

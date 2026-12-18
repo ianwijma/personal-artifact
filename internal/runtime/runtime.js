@@ -150,8 +150,8 @@
     }
   });
 
-  // Microphone (D44, needs the page permission `microphone`): the app asks the visitor for
-  // the microphone and records for the page. pa.microphone.record({maxSeconds}) resolves
+  // Microphone (D48, no page setting): the app asks the visitor for the microphone and
+  // records for the page. pa.microphone.record({maxSeconds}) resolves
   // once recording runs, with {mimeType, done, stop(), cancel()}: stop() ends it and resolves
   // with the audio Blob; `done` resolves with the same Blob however the recording ended
   // (stop(), the app's Stop button, maxSeconds) and rejects (AbortError) on cancel().
