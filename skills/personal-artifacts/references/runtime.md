@@ -1,6 +1,13 @@
-# Page runtime services: `window.pa.data` and `window.pa.fetch`
+# Page runtime services: `window.pa`
 
-Every published HTML page gets a small script that exposes `window.pa`. Use it when the page needs to remember things (data store) or call an API that needs a key (proxy). No build step, no keys in page files.
+Every published HTML page gets a small script that exposes `window.pa`. No build step, no keys in page files.
+
+| Need | Use |
+|---|---|
+| Remember small JSON data | `pa.data` |
+| Store a binary file (recording, upload) | `pa.files.put` |
+| Record audio | `pa.microphone.record` (page needs `--allow microphone`) |
+| Call an API that needs a key | `pa.fetch` |
 
 ## Data store: `pa.data`
 
@@ -28,6 +35,94 @@ printf '%s' '{"done":true}' | pa data <slug> set <key> --value-stdin --json
 pa data <slug> rm <key> --json
 pa data <slug> clear --json
 ```
+
+## File storage: `pa.files`
+
+For binary files the page makes at run time: a recording, a photo, an upload. One store per page, shared by all versions.
+
+```js
+const info = await pa.files.put('note-' + Date.now() + '.webm', blob);   // {name, size, content_type, created_at, updated_at}
+await pa.files.put('report.csv', 'a,b\n1,2', { type: 'text/csv' });      // string, Blob, File, ArrayBuffer or typed array
+```
+
+- The page can only write. It cannot read, list or delete stored files. Keep what the page must show again in memory or in `pa.data`.
+- Same name overwrites, and every visitor can write. Use a unique name per file (time stamp or random part).
+- Names: `[A-Za-z0-9._-]`, 1 to 128 characters, first character a letter or digit. No folders.
+- Limits (defaults): 5 MB per file, 100 MB per page. Too large rejects with `.status === 413`, `.code === 'quota_exceeded'`. 60 writes per minute per visitor (`429`).
+- The owner can raise or lower the limits per page: `pa files <slug> limit --file-mb 20 --page-mb 500` (`default` resets), `pa publish ... --file-mb 20 --page-mb 500`, or on the settings page.
+
+You (the agent) and the owner get the files back:
+
+```sh
+pa files <slug> list --json                          # {files:[{name, size, content_type, created_at, updated_at}], count, bytes, max_file_mb, max_page_mb}
+pa files <slug> get --all --out ./recordings --json  # {slug, files:[{name, path, size, content_type}]}; or: get <name>...
+pa files <slug> put ./local.bin [--name n] --json
+pa files <slug> rm <name> --json
+pa files <slug> clear --json
+```
+
+`get` refuses to overwrite a local file without `--force`. The owner also sees the files behind the Files button on the page and on the settings page.
+
+## Microphone: `pa.microphone`
+
+The page's frame is locked, so `navigator.mediaDevices.getUserMedia` always fails in it. The app around the page records for the page instead.
+
+The page needs the permission (off by default):
+
+```sh
+pa publish ./recorder --allow microphone --json    # at publish; also works with --id
+pa allow <slug> microphone --json                  # later; `pa allow <slug> none` takes it away; `pa allow <slug>` shows it
+```
+
+```js
+// Start from a click: browsers only ask for the microphone after a user action.
+const rec = await pa.microphone.record({ maxSeconds: 120 });  // resolves when recording runs; default 600, max 3600
+// rec.mimeType: e.g. "audio/webm;codecs=opus" (Safari: "audio/mp4")
+const blob = await rec.stop();        // the audio as a Blob
+await pa.files.put('note-' + Date.now() + (blob.type.includes('mp4') ? '.m4a' : '.webm'), blob);
+```
+
+- `rec.stop()` ends the recording and resolves with the Blob. `rec.cancel()` throws the audio away.
+- `rec.done` resolves with the same Blob however the recording ended. The app shows the visitor a "Recording" pill with a Stop button, and `maxSeconds` also ends it, so use `rec.done.then(save)` when the page must always save.
+- The visitor's browser asks for the microphone the first time.
+- Works on `/page/<slug>` and `/full/<slug>` (the links you share). Not on a bare `/embed/` link.
+- One recording at a time. Moving to another file of the page cancels it.
+- Rejections carry `.code`:
+
+| `.code` | Meaning | What the page should say |
+|---|---|---|
+| `not_allowed` | the page has no `microphone` permission | ask the owner: `pa allow <slug> microphone` |
+| `denied` | the visitor or browser refused, or there is no microphone | "allow the microphone and try again" |
+| `no_app` | opened as a bare `/embed/` link or a local file | "open the page link" |
+| `busy` | a recording already runs | |
+| `not_supported` | the browser cannot record audio | |
+
+Full example (record, then store):
+
+```html
+<button id="go">Record</button> <span id="status"></span>
+<script>
+(function () {
+  var rec = null, out = document.getElementById('status'), go = document.getElementById('go');
+  go.onclick = async function () {
+    try {
+      if (rec) { rec.stop(); return; }
+      rec = await pa.microphone.record({ maxSeconds: 300 });
+      go.textContent = 'Stop'; out.textContent = 'Recording';
+      var blob = await rec.done;               // also ends on the app's Stop button or the time limit
+      var f = await pa.files.put('note-' + Date.now() + '.webm', blob);
+      out.textContent = 'Saved ' + f.name;
+    } catch (e) {
+      out.textContent = 'Error: ' + e.message;
+    } finally {
+      rec = null; go.textContent = 'Record';
+    }
+  };
+})();
+</script>
+```
+
+Then fetch the recordings with `pa files <slug> get --all --out <dir> --json`.
 
 ## Proxy: `pa.fetch`
 

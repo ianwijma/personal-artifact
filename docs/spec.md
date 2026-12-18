@@ -151,6 +151,9 @@ Added by later milestones (same auth rules):
 | M7 | `GET/PUT/DELETE /api/v1/pages/{slug}/data[/{key}]` | JSON value | owner view and edit of the page data store |
 | M7 | `GET/POST /api/v1/secrets`, `PUT/DELETE /api/v1/secrets/{name}` | `{name, value?, upstream_base, inject_kind, inject_name, inject_template, rate_per_min}` | secret metadata; value never returned |
 | M7 | `PUT/DELETE /api/v1/secrets/{name}/pages/{slug}` | | attach/detach secret to a page |
+| D45 | `GET/DELETE /api/v1/pages/{slug}/files`, `GET/PUT/DELETE /api/v1/pages/{slug}/files/{name}` | raw bytes | owner view of the files stored by the page (section 26) |
+| D45 | `GET /api/v1/pages/{slug}/versions/{n\|current}/files` | | `{version, entry, size_bytes, files:[{path, size, content_type, role}]}`: the page's own files |
+| D44, D46 | `PATCH /api/v1/pages/{slug}` | `{allow?:[...], files_max_file_mb?: N\|null, files_max_page_mb?: N\|null}` | app permissions and storage limits (`null` = server default); also accepted in publish `meta` |
 
 Publish `meta`: `{id?, title?, tags?[], expire?: "7d"|"<RFC3339>"|"never", share?: mode, password?}` (D28).
 - No `id`: create a new page with a new server-given random ID. `id`: update that page; unknown id `404 not_found` (never creates).
@@ -161,7 +164,7 @@ Publish `meta`: `{id?, title?, tags?[], expire?: "7d"|"<RFC3339>"|"never", share
 - Page in trash: `409 slug_trashed`.
 - Archive limits: `PA_MAX_UPLOAD_MB` (413 `too_large`), `PA_MAX_FILES` (422), path rules (422 `invalid_archive`).
 
-Publish result / `Page` core fields: `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at`. `url` = `PA_PUBLIC_URL/page/<slug>` (no trailing slash; compare url `.../page/<slug>@a~b`).
+Publish result / `Page` core fields: `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at, size_bytes, allow, files` (`size_bytes` = current version; `files` = `{count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}`, D46). `url` = `PA_PUBLIC_URL/page/<slug>` (no trailing slash; compare url `.../page/<slug>@a~b`).
 
 Error code to HTTP: `unauthorized` 401, `forbidden` 403, `not_found` 404, `slug_trashed`/`conflict` 409, `too_large` 413, `invalid_*` 422, `rate_limited` 429, `internal` 500.
 
@@ -300,7 +303,7 @@ Other `/embed/` headers:
 |---|---|
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `no-referrer` |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), usb=(), payment=()` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), usb=(), payment=()` (stays so: the microphone goes through the app bridge, section 25) |
 | `X-Robots-Tag` | `noindex, nofollow` |
 | `Cache-Control` | non-public: `private, no-cache`; public current: `public, no-cache`; version paths: `max-age=31536000, immutable` (+`private` unless public). From M4, HTML responses carry a fresh page token, so HTML is always `no-cache`; other files keep these rules |
 | `Vary` | `Cookie` (non-public) |
@@ -374,6 +377,12 @@ Added by later milestones:
 | M7 | `pa data <slug> list\|get <key>\|set <key> --value-stdin\|rm <key>\|clear` | `{items:[{key, value, updated_at}]}` / item |
 | M7 | `pa secret list\|set <name> --upstream URL --header "Name: tmpl"\|--query name --value-stdin\|rm <name>` | secret metadata, never the value |
 | M7 | `pa secret attach\|detach <name> <slug>` | `{name, pages:[...]}` |
+| D44 | `pa allow <slug> [microphone...\|none]` | `Page` (see `allow`); no permission argument shows the current list |
+| D44-D46 | `pa publish ... [--allow microphone] [--file-mb N] [--page-mb N]` | Publish result |
+| D45 | `pa files <slug> list` | `{files:[{name, size, content_type, created_at, updated_at}], count, bytes, max_file_mb, max_page_mb}` |
+| D45 | `pa files <slug> get <name>... \| --all [--out dir] [--force]` | `{slug, files:[{name, path, size, content_type}]}` |
+| D45 | `pa files <slug> put <file> [--name n]` / `rm <name>` / `clear` | file item / `{name, deleted:true}` / `{slug, cleared:true}` |
+| D46 | `pa files <slug> limit [--file-mb N\|default] [--page-mb N\|default]` | `{count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` |
 
 Output rules:
 - Without `--json`: human text; `publish` prints only the URL on stdout (warnings on stderr).
@@ -429,6 +438,7 @@ Exit codes:
 | `PA_DATA_MAX_KB_PER_PAGE` / `PA_DATA_MAX_VALUE_KB` | `1024` / `64` | M7 |
 | `PA_PROXY_TIMEOUT` / `PA_PROXY_MAX_MB` | `30s` / `10` | M7 |
 | `PA_PROXY_ALLOW_PRIVATE` | `false` | M7: allow upstreams on private/loopback IPs |
+| `PA_FILES_MAX_FILE_MB` / `PA_FILES_MAX_MB_PER_PAGE` | `5` / `100` | D46: default limits of page file storage; a page can have its own |
 
 Startup fails fast with a clear message on any invalid or missing required value.
 
@@ -469,7 +479,7 @@ skills/personal-artifacts/
   references/cli.md     # full command table, JSON shapes, exit codes (copied from section 10)
   references/pages.md   # page rules: relative paths, allowed CDNs, storage try/catch, share modes, expiry
   references/feedback.md   # M5: read comments, reply, resolve, republish loop
-  references/runtime.md    # M7: window.pa.data and window.pa.fetch for pages
+  references/runtime.md    # M7: window.pa.data and window.pa.fetch; D43-D46: pa.files and pa.microphone
 ```
 
 Each milestone that adds CLI commands also updates the skill and `references/cli.md` in the same task.
@@ -483,6 +493,7 @@ SKILL.md content rules:
 - On exit 3, run `pa whoami` once, then tell the user to run `pa login`.
 - M5: when the user says they left feedback, run `pa comments <slug> --state open --json`, change the page, republish with `--id <slug>`, then `pa comments reply` and `resolve` per comment.
 - M7: pages that need an API key use `window.pa.fetch("<secret-name>", path, init)`; never put keys in page files, argv or chat. Secret values come from the user via `pa secret set ... --value-stdin`.
+- D43-D46: a page records audio with `pa.microphone.record()` (publish with `--allow microphone`) and stores files with `pa.files.put()`; the agent fetches them with `pa files <slug> get`.
 - Exit code table and what to do for each.
 - Keep SKILL.md under ~120 lines; details in `references/`.
 - Distributed by adding the folder as a Skillshare source (owner does this; not a build task).
@@ -515,6 +526,8 @@ SKILL.md content rules:
 | Compare (M6) | golden files: added/removed words, moved paragraph, script/style text ignored, markup unchanged outside marks, added/removed files list, size limit note |
 | Print (M6) | print view has no reload bar or comment UI, print CSS present, `window.print()` called once after load (runtime JS test in a DOM stub) |
 | Data store (M7) | quota, value size, key rules, token required, CORS, purge cleanup |
+| App bridge (D43, D44) | `/_pa/app/<id>` needs a page token and lists the page's permissions; unknown permission rejected by API and CLI. Browser check by hand (fake microphone): record, shell Stop, page without permission refused |
+| File storage (D45, D46) | page token can only PUT; name rules, empty file, per-file and per-page limit (413), per-page override and reset, owner list/get/delete/clear, blob GC keeps stored files, purge removes them; CLI `pa files`, `pa allow` |
 | Proxy (M7) | SSRF: private IPs, DNS rebinding (resolve once, dial that IP), redirects re-checked; header strip; secret only on attached pages; rate limit; value never in API output or logs |
 
 Gate for each task: `go vet ./...`, `go test ./...`, `gofmt` clean.
@@ -530,7 +543,7 @@ Base for live update, comments, data store and proxy.
   HTML over 10 MB is served without injection.
 - Page token: HMAC-signed `{page_id, version, share_epoch, viewer_kind (owner/link/password/public), exp (PA_PAGE_TOKEN_TTL)}`, base64url. Minted only after the access check passed. Rejected on bad signature, expiry, epoch mismatch or trashed page. The path token of `/embed/~<token>/` (section 8) is a different token with a different MAC domain; runtime endpoints reject it.
 - Runtime endpoints (`/_pa/live`, `/_pa/data`, `/_pa/proxy`, `/_pa/comments`): auth = `Authorization: PA-Page <token>` (`?t=` only for SSE). Cookies ignored. CORS `Access-Control-Allow-Origin: *`, no credentials, allowed headers `Authorization, Content-Type, If-Match`, `OPTIONS` preflight 204, max-age 600.
-- Runtime JS: vanilla, < 15 KB minified, embedded, content hash in the file name (D40), immutable cache. Exposes only `window.pa = {page, version, onUpdate, data, fetch}` (`data`/`fetch` from M7).
+- Runtime JS: vanilla, < 15 KB minified, embedded, content hash in the file name (D40), immutable cache. Exposes only `window.pa = {page, version, onUpdate, data, fetch, files, microphone}` (`data`/`fetch` from M7; `files`/`microphone` in sections 25 and 26).
 
 ## 16. Live update (M4)
 
@@ -721,3 +734,30 @@ Addresses (`<seg>` = `<id>`, `<id>@n` or `<id>@a~b`):
   - Selection (D36): on a touch screen (`pointer: coarse`) the runtime draws no floating button; it posts `pa:selection` (anchor or null) and the shell shows a "Comment on selection" bar at the bottom while text is selected. The native selection menu stays.
 - Comments panel (right side; overlay on full page): owner uses `/api/v1/pages/<id>/comments` (list, add, reply, resolve, reopen, delete). Viewer (when `viewer_comments` is on) uses `/_pa/comments/<id>` with a page token minted for the shell after the access check; viewer can add and reply only. Polls every 10 s while open. `?comments=1` opens it at start. The in-frame floating viewer comment UI is off inside a frame.
 - postMessage: shell accepts messages only when `event.source` is the frame window. `pa:navigate` is accepted only for same-origin paths under `/embed/<id>/` (also `@n`, `@a~b`) or `/embed/~<the frame's own path token>/<id>/`; for non-public pages the frame `src` is the tokenized path (section 8). The runtime relays same-page link clicks (clean or tokenized) to the shell, which sets `iframe.src`: a same-site navigation that carries the owner cookie, so owner powers (secret proxy) survive moving between files. If the relay is unavailable the frame follows the link itself. A deep link keeps its query (minus the shell's own `v`) on the frame URL. Print opens `/embed/<id>/?_pa=print` top level: clean URL, 302 to a tokenized path. Shell posts `pa:anchors` (with `select` = comments allowed) on every frame load.
+- Files (owner, D45): a Files button (bar, full-page menu, phone "more" menu) opens the file explorer, section 26.
+
+---
+
+## 25. App bridge and page permissions (D43, D44)
+
+Browsers refuse the microphone in the locked frame (opaque origin), whatever `allow` or `Permissions-Policy` says. So the app shell does it for the page.
+
+- Protocol (postMessage): frame to shell `{type:'pa:call', id, method, args, token}`; shell to frame `{type:'pa:result', id, ok, value|error}` and `{type:'pa:event', event, data}`. `error` = `{name, code, message}`.
+- The shell accepts a call only from the frame window. Before a call that needs a permission it asks `GET /_pa/app/<id>` with the page token from the call (`{allow:[...]}`); a bad token or a missing permission is `not_allowed`. So another site loaded in the frame cannot use the bridge.
+- Works in `/page/` and `/full/`. On a bare `/embed/` link there is no shell: calls reject with `no_app`.
+- Permissions: `pages.allow`, a list; known value `microphone`; empty by default. Set with publish `--allow`, `pa allow`, `PATCH /api/v1/pages/{slug}` or the settings page. Unknown names: `422`.
+- Microphone: `pa.microphone.record({maxSeconds})` (default 600, max 3600) resolves when recording runs, with `{mimeType, done, stop(), cancel()}`. `stop()` and `done` give the audio `Blob`. The shell shows a recording pill with a timer and Stop to every visitor while it records; a frame load cancels the recording. One recording at a time (`busy`).
+- Error codes: `no_app`, `not_allowed` (page has no permission), `denied` (visitor or browser refused), `busy`, `not_supported`, `cancelled`, `not_recording`.
+
+## 26. Page file storage and file explorer (D45, D46)
+
+Binary files a page stores at run time (a recording, an upload). One store per page, shared across its versions.
+
+- Runtime: `pa.files.put(name, data, {type})`; data = Blob, File, ArrayBuffer, typed array or string; resolves with `{name, size, content_type, created_at, updated_at}`. Same name overwrites.
+- Endpoint: `PUT /_pa/files/<id>/<name>` with a page token; any other method `405`. Page code cannot read, list or delete (owner only, D45).
+- Name `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` (422 `invalid_name`); empty body 422 `invalid_body`. 60 writes per minute per IP per page.
+- Limits (D46): per file and per page, in MB. Server defaults `PA_FILES_MAX_FILE_MB` (5) and `PA_FILES_MAX_MB_PER_PAGE` (100); per page override in `pages.files_max_file_mb` / `files_max_page_mb` (NULL = default; max 102400). Over a limit: 413 `quota_exceeded`.
+- Storage: content-addressed blobs like page files; table `page_files`; blob GC counts them as references; purging the page removes them.
+- Owner: API (section 4), `pa files` (list, get, put, rm, clear, limit). Downloads are always attachments (`Content-Disposition: attachment`, `CSP: sandbox`, nosniff): the content came from page code, so it is never rendered on the app origin.
+- File explorer (shell, owner): "Page files" (files of the shown version: path, size, entry mark, link to open) and "Stored by the page" (name, size, date, download, audio player for audio, Delete), with usage against the page limit and a link to the settings page.
+- Settings page: size of the page and of the stored files, panel "Permissions and file storage" (microphone checkbox, limits with "default"), table of stored files. Overview cards show the page size.

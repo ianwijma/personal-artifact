@@ -42,12 +42,13 @@ func (d *DB) SweepPurgePages(ctx context.Context, cutoff int64) (int64, error) {
 	return res.RowsAffected()
 }
 
-// DeleteBlobIfUnreferenced deletes the blob row only when no version_file
-// still uses it. Reports whether a row was deleted.
+// DeleteBlobIfUnreferenced deletes the blob row only when no version_file or
+// page_file still uses it. Reports whether a row was deleted.
 func (d *DB) DeleteBlobIfUnreferenced(ctx context.Context, sha256 string) (bool, error) {
 	res, err := d.ExecContext(ctx,
 		`DELETE FROM blobs WHERE sha256 = ?
-		 AND NOT EXISTS (SELECT 1 FROM version_files f WHERE f.blob_sha256 = blobs.sha256)`, sha256)
+		 AND NOT EXISTS (SELECT 1 FROM version_files f WHERE f.blob_sha256 = blobs.sha256)
+		 AND NOT EXISTS (SELECT 1 FROM page_files pf WHERE pf.blob_sha256 = blobs.sha256)`, sha256)
 	if err != nil {
 		return false, err
 	}

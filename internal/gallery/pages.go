@@ -30,6 +30,25 @@ type pageView struct {
 	LastViewedAt   *string `json:"last_viewed_at"`
 
 	ViewerComments bool `json:"viewer_comments"`
+
+	SizeBytes int64    `json:"size_bytes"`
+	Allow     []string `json:"allow"`
+	Files     struct {
+		Count           int64 `json:"count"`
+		Bytes           int64 `json:"bytes"`
+		MaxFileMB       int64 `json:"max_file_mb"`
+		MaxPageMB       int64 `json:"max_page_mb"`
+		CustomFileLimit bool  `json:"custom_file_limit"`
+		CustomPageLimit bool  `json:"custom_page_limit"`
+	} `json:"files"`
+}
+
+// fileView is one file stored by the page.
+type fileView struct {
+	Name        string `json:"name"`
+	Size        int64  `json:"size"`
+	ContentType string `json:"content_type"`
+	UpdatedAt   string `json:"updated_at"`
 }
 
 type versionView struct {
@@ -121,7 +140,14 @@ func (g *Gallery) details(w http.ResponseWriter, r *http.Request) {
 		g.fail(w, err)
 		return
 	}
-	g.render(w, http.StatusOK, "details", map[string]any{"Nav": "pages", "P": p, "Versions": vs.Versions, "Data": data.Items})
+	var files struct {
+		Files []fileView `json:"files"`
+	}
+	if err := g.api(r, base+"/files", &files); err != nil {
+		g.fail(w, err)
+		return
+	}
+	g.render(w, http.StatusOK, "details", map[string]any{"Nav": "pages", "P": p, "Versions": vs.Versions, "Data": data.Items, "Files": files.Files})
 }
 
 // secretView is the metadata of a proxy secret (never the value).

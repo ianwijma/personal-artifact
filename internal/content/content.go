@@ -1,6 +1,7 @@
 package content
 
 import (
+	"encoding/json"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/datastore"
 	"github.com/ianwijma/personal-artifact/internal/db"
 	"github.com/ianwijma/personal-artifact/internal/diff"
+	"github.com/ianwijma/personal-artifact/internal/filestore"
 	"github.com/ianwijma/personal-artifact/internal/markdown"
 	"github.com/ianwijma/personal-artifact/internal/proxy"
 	"github.com/ianwijma/personal-artifact/internal/runtime"
@@ -38,6 +40,10 @@ type Deps struct {
 
 	// Broker feeds /_pa/live (nil = live update off).
 	Broker *runtime.Broker
+
+	// BlobMu is shared with the sweeper and the API (nil = own lock): a stored
+	// file write holds RLock, blob GC holds Lock.
+	BlobMu *sync.RWMutex
 }
 
 // ViewCounter counts one view of a page (M4).
@@ -106,6 +112,18 @@ func New(d Deps) *Server {
 	}
 	s.mux.HandleFunc("/_pa/data/{id}", ds.Handle)
 	s.mux.HandleFunc("/_pa/data/{id}/{key}", ds.Handle)
+	if d.BlobMu == nil {
+		d.BlobMu = &sync.RWMutex{}
+	}
+	fsrv := &filestore.Server{
+		Store:   &filestore.Store{Config: d.Config, DB: d.DB, Blob: d.Blob, BlobMu: d.BlobMu},
+		Verify:  s.verifyPage,
+		Limiter: auth.NewLimiter(60, time.Minute),
+		Client:  func(r *http.Request) string { return auth.ClientIP(r, d.Config.TrustedProxies) },
+		Logger:  d.Logger,
+	}
+	s.mux.HandleFunc("/_pa/files/{id}/{name}", fsrv.Handle)
+	s.mux.HandleFunc("/_pa/app/{id}", s.appPermissions)
 	px := proxy.New(proxy.Options{
 		DB: d.DB, Key: secrets.DeriveKey(d.Config.SecretKey), Verify: s.verifyPage,
 		Timeout: d.Config.ProxyTimeout, MaxBytes: int64(d.Config.ProxyMaxMB) << 20,
@@ -133,6 +151,33 @@ func (s *Server) verifyPage(r *http.Request) (runtime.Claims, db.Page, bool) {
 		return runtime.Claims{}, db.Page{}, false
 	}
 	return c, p, true
+}
+
+// appPermissions handles GET /_pa/app/<id>: the app permissions of the page
+// (D44). The app shell asks it with the page token a frame sent along with an
+// app call, so the shell only acts for a document that really is this page
+// (a frame can navigate away to another site) and for what the page may use now.
+func (s *Server) appPermissions(w http.ResponseWriter, r *http.Request) {
+	if runtime.Preflight(w, r) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET, OPTIONS")
+		auth.WriteError(w, http.StatusMethodNotAllowed, "invalid_method", "GET only")
+		return
+	}
+	_, p, ok := s.verifyPage(r)
+	if !ok {
+		auth.WriteError(w, http.StatusUnauthorized, "unauthorized", "invalid page token")
+		return
+	}
+	allow := strings.Fields(p.Allow)
+	if allow == nil {
+		allow = []string{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"allow": allow})
 }
 
 // Handler returns the handler for every /page/ and /_pa/ path (no prefix stripping).

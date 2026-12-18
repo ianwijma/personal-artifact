@@ -55,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { d.Close() })
 	const pub = "https://pa.example"
 	hash, _ := auth.HashPassword("pw")
-	cfg := config.Config{PublicURL: pub, SecretKey: bytes.Repeat([]byte("k"), 32), MaxUploadMB: 1, MaxFiles: 50, DataMaxValKB: 64, DataMaxKBPage: 1024}
+	cfg := config.Config{PublicURL: pub, SecretKey: bytes.Repeat([]byte("k"), 32), MaxUploadMB: 1, MaxFiles: 50, DataMaxValKB: 64, DataMaxKBPage: 1024, FilesMaxFileMB: 1, FilesMaxMBPage: 2}
 	a := &auth.Auth{DB: d, PublicURL: pub, OwnerPassHash: hash, SessionTTL: time.Hour, Dev: true}
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", api.New(api.Deps{Config: cfg, DB: d, Blob: blob.NewMem(), Auth: a}).Handler())

@@ -47,6 +47,9 @@ Show any `warnings` to the user (usually root-absolute URLs that will not work; 
 
 - Pages can keep small shared data with `pa.data.get/set/delete/list` (JSON values, one store per page).
 - Pages that need an API key use `window.pa.fetch("<secret-name>", path, init)`; never put keys in page files, argv or chat. The user sets the value: `pa secret set <name> --upstream URL --header "Name: tmpl" --value-stdin`, then `pa secret attach <name> <slug>`. It works only while the owner views the page.
+- Pages can store binary files (a recording, an upload) with `pa.files.put(name, blob)`. The page can only write; you fetch them with `pa files <slug> get --all --out <dir> --json`. Default limits: 5 MB per file, 100 MB per page (`pa files <slug> limit` changes them).
+- Pages can record audio with `pa.microphone.record()`. It needs the page permission: publish with `--allow microphone` (or `pa allow <slug> microphone`). `navigator.mediaDevices.getUserMedia` does not work in a page; always use `pa.microphone`.
+- `pa info <slug> --json` shows the page size (`size_bytes`), permissions (`allow`) and stored files (`files`).
 - Details: `references/runtime.md`.
 
 ## Feedback
@@ -56,7 +59,7 @@ When the user says they left feedback: run `pa comments <slug> --state open --js
 ## Other commands
 
 Full table and JSON shapes: `references/cli.md`.
-Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa compare <slug> <a> <b>` (what changed between versions; only text changes are marked), `pa export <slug>` (opens the print view; the user saves it as PDF), `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
+Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa compare <slug> <a> <b>` (what changed between versions; only text changes are marked), `pa export <slug>` (opens the print view; the user saves it as PDF), `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`, `pa allow <slug> microphone|none`, `pa files <slug> list|get|put|rm|clear|limit`.
 
 ## Exit codes
 

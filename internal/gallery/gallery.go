@@ -89,6 +89,15 @@ func New(d Deps) *Gallery {
 		"path":     url.PathEscape,
 		"static":   staticURL,
 		"previous": func(n int64) int64 { return max(n-1, 1) },
+		"size":     humanSize,
+		"has": func(list []string, s string) bool {
+			for _, x := range list {
+				if x == s {
+					return true
+				}
+			}
+			return false
+		},
 		"deref": func(s *string) string {
 			if s == nil {
 				return ""
@@ -98,6 +107,17 @@ func New(d Deps) *Gallery {
 	}
 	t := template.Must(template.New("").Funcs(funcs).ParseFS(assets, "templates/*.html"))
 	return &Gallery{d: d, tmpl: t}
+}
+
+// humanSize prints a byte count as B, KB or MB.
+func humanSize(n int64) string {
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1<<20:
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	}
+	return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
 }
 
 // Handler serves everything the gallery owns except login/logout (mounted by

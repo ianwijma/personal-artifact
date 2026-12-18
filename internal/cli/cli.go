@@ -28,6 +28,7 @@ client commands:
   whoami
   publish <file|dir> [--id id] [--title t] [--tag x]... [--expire 7d|date|never]
                      [--share mode] [--password-stdin]
+                     [--allow microphone|none] [--file-mb N] [--page-mb N]
   list [--q] [--tag] [--account] [--trash] [--limit]
   info <slug>
   versions <slug>
@@ -45,6 +46,9 @@ client commands:
   compare <slug> <a> <b> [--open]
   export <slug> [--version N]
   data <slug> list [--prefix p] | get <key> | set <key> --value-stdin | rm <key> | clear
+  files <slug> list | get <name>... [--all] [--out dir] [--force] | put <file> [--name n]
+               | rm <name> | clear | limit [--file-mb N|default] [--page-mb N|default]
+  allow <slug> [microphone... | none]
   secret list | set <name> --upstream URL (--header "Name: tmpl" | --query name)
                 [--rate N] --value-stdin | rm <name> | attach <name> <slug> | detach <name> <slug>
   rm <slug>
@@ -137,6 +141,7 @@ func init() {
 		"stats": (*app).stats, "comments": (*app).comments,
 		"compare": (*app).compare, "export": (*app).export,
 		"data": (*app).data, "secret": (*app).secret,
+		"files": (*app).files, "allow": (*app).allow,
 	}
 }
 

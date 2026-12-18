@@ -67,7 +67,11 @@ func (a *app) done(m map[string]any, show func()) error {
 
 func (a *app) showPage(m map[string]any) func() {
 	return func() {
-		a.kv(m, "slug", "url", "secret_url", "title", "share_mode", "version", "tags", "expires_at", "trashed_at", "account")
+		a.kv(m, "slug", "url", "secret_url", "title", "share_mode", "version", "tags", "expires_at", "trashed_at", "account", "size_bytes", "allow")
+		if f, ok := m["files"].(map[string]any); ok {
+			fmt.Fprintf(a.stdout, "files: %s stored, %s bytes (max %s MB per file, %s MB per page)\n",
+				a.str(f, "count"), a.str(f, "bytes"), a.str(f, "max_file_mb"), a.str(f, "max_page_mb"))
+		}
 	}
 }
 
@@ -115,10 +119,13 @@ func (a *app) whoami(args []string) error {
 }
 
 func (a *app) publish(args []string) error {
-	var id, title, expire, share string
-	var tags stringList
+	var id, title, expire, share, fileMB, pageMB string
+	var tags, allow stringList
 	var pwStdin, slugSet bool
 	pos, err := a.parse("publish", args, func(fs *flag.FlagSet) {
+		fs.Var(&allow, "allow", "")
+		fs.StringVar(&fileMB, "file-mb", "", "")
+		fs.StringVar(&pageMB, "page-mb", "", "")
 		fs.StringVar(&id, "id", "", "")
 		fs.Func("slug", "", func(string) error { slugSet = true; return nil })
 		fs.StringVar(&title, "title", "", "")
@@ -151,6 +158,23 @@ func (a *app) publish(args []string) error {
 	}
 	if share != "" {
 		meta["share"] = share
+	}
+	if len(allow) > 0 {
+		list, err := allowList(allow)
+		if err != nil {
+			return err
+		}
+		meta["allow"] = list
+	}
+	for flagName, f := range map[string][2]string{"--file-mb": {"files_max_file_mb", fileMB}, "--page-mb": {"files_max_page_mb", pageMB}} {
+		if f[1] == "" {
+			continue
+		}
+		v, err := limitArg(flagName, f[1])
+		if err != nil {
+			return err
+		}
+		meta[f[0]] = v
 	}
 	if pwStdin {
 		pw, err := a.readStdin()

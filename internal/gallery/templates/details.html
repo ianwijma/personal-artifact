@@ -3,7 +3,7 @@
 <p><a class="back" href="/">&larr; Pages</a></p>
 <section class="hero">
 <h1>{{$p.Title}}</h1>
-<div class="facts"><span class="pill"><code>{{$p.Slug}}</code></span><span class="pill">version <b>{{$p.Version}}</b></span><span class="pill">account <b>{{$p.Account}}</b></span><span class="pill">updated <b>{{short $p.UpdatedAt}}</b></span><span class="pill ac">{{$p.ShareMode}}</span></div>
+<div class="facts"><span class="pill"><code>{{$p.Slug}}</code></span><span class="pill">version <b>{{$p.Version}}</b></span><span class="pill">account <b>{{$p.Account}}</b></span><span class="pill">updated <b>{{short $p.UpdatedAt}}</b></span><span class="pill">page <b>{{size $p.SizeBytes}}</b></span><span class="pill">stored files <b>{{size $p.Files.Bytes}}</b></span><span class="pill ac">{{$p.ShareMode}}</span></div>
 {{if not $p.TrashedAt}}<div class="hacts"><a class="btn p" href="/page/{{path $p.Slug}}">Open page</a><a class="btn" href="/page/{{path $p.Slug}}?comments=1">Review and comment</a><a class="btn" href="/embed/{{path $p.Slug}}/?_pa=print" target="_blank" rel="noopener">Print / save as PDF</a></div>{{end}}
 </section>
 
@@ -68,6 +68,18 @@
 </form>{{end}}
 </section>
 </div>
+
+<section class="panel" id="storage">
+<h2>Permissions and file storage</h2>
+<form data-api="{{$api}}" data-method="PATCH">
+<label class="chk"><input type="checkbox" name="allow" data-in-list value="microphone"{{if has $p.Allow "microphone"}} checked{{end}}><span>Microphone<small>The page may record audio with pa.microphone. The visitor is still asked by the browser.</small></span></label>
+<div class="cols">
+<label>Max size per stored file (MB)<input type="text" inputmode="numeric" name="files_max_file_mb" data-null-empty data-int value="{{if $p.Files.CustomFileLimit}}{{$p.Files.MaxFileMB}}{{end}}" placeholder="server default{{if not $p.Files.CustomFileLimit}} ({{$p.Files.MaxFileMB}}){{end}}"></label>
+<label>Max stored files per page, total (MB)<input type="text" inputmode="numeric" name="files_max_page_mb" data-null-empty data-int value="{{if $p.Files.CustomPageLimit}}{{$p.Files.MaxPageMB}}{{end}}" placeholder="server default{{if not $p.Files.CustomPageLimit}} ({{$p.Files.MaxPageMB}}){{end}}"></label>
+</div>
+<button type="submit" class="p">Save permissions and limits</button>
+</form>
+</section>
 {{end}}
 
 <section class="panel">
@@ -80,7 +92,7 @@
 <td>{{.Number}}{{if .Current}} <span class="tag">current</span>{{end}}</td>
 <td>{{.Kind}}</td>
 <td>{{.FileCount}}</td>
-<td>{{.SizeBytes}} B</td>
+<td>{{size .SizeBytes}}</td>
 <td>{{.Account}}</td>
 <td>{{short .CreatedAt}}</td>
 <td>{{if and (not .Current) (not $p.TrashedAt)}}<button type="button" class="sm" data-api="{{$api}}/rollback" data-method="POST" data-body="{{rollback .Number}}" data-confirm="Roll back to version {{.Number}}? This makes a new version.">Roll back</button>{{end}}</td>
@@ -117,6 +129,28 @@ to
 </table>
 <p class="clear"><button type="button" class="sm bad" data-api="{{$api}}/data" data-method="DELETE" data-confirm="Delete all data of {{$p.Slug}}?">Clear all</button></p>
 {{else}}<p>No data stored by the page.</p>{{end}}
+</section>
+
+<section class="panel">
+<h2>Stored files</h2>
+<p><b>{{len .Files}}</b> files, <b>{{size $p.Files.Bytes}}</b> of {{$p.Files.MaxPageMB}} MB used. Max {{$p.Files.MaxFileMB}} MB per file.</p>
+{{if .Files}}
+<table>
+<thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Updated</th><th></th></tr></thead>
+<tbody>
+{{range .Files}}
+<tr>
+<td><a href="{{$api}}/files/{{path .Name}}" download="{{.Name}}"><code>{{.Name}}</code></a></td>
+<td>{{.ContentType}}</td>
+<td>{{size .Size}}</td>
+<td>{{short .UpdatedAt}}</td>
+<td><button type="button" class="sm bad" data-api="{{$api}}/files/{{path .Name}}" data-method="DELETE" data-confirm="Delete file {{.Name}}?">Delete</button></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+<p class="clear"><button type="button" class="sm bad" data-api="{{$api}}/files" data-method="DELETE" data-confirm="Delete all stored files of {{$p.Slug}}?">Clear all</button></p>
+{{else}}<p>No files stored by the page.</p>{{end}}
 </section>
 
 {{if not $p.TrashedAt}}
