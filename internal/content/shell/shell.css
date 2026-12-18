@@ -124,6 +124,30 @@ select { width: auto; }
 .vr { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .cmp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
+/* files popover */
+.pop.wide { width: 440px; }
+.fh { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.fh:first-child { margin-top: 0; }
+.fl { list-style: none; padding: 0; }
+.fr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.fr .fn { flex: 1; min-width: 0; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr .fn:hover { color: var(--acc); text-decoration: underline; }
+.fr .fs { white-space: nowrap; }
+.fr audio { flex-basis: 100%; width: 100%; height: 32px; }
+
+/* recording pill (app bridge: the shell records for the page) */
+.rec {
+  position: fixed; left: 50%; top: calc(var(--sat) + var(--bar) + 10px); transform: translateX(-50%); z-index: 25;
+  display: flex; align-items: center; gap: 10px; background: var(--bg); color: var(--fg);
+  padding: 6px 6px 6px 14px; border-radius: 20px; box-shadow: 0 0 0 1px #000, 0 6px 20px rgba(0,0,0,.5); white-space: nowrap;
+}
+body.full .rec { top: calc(var(--sat) + 8px); }
+.rec .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff4d4d; animation: rec 1.2s ease-in-out infinite; }
+.rec #rec-time { color: var(--mut); font-variant-numeric: tabular-nums; }
+.rec button { background: #ff4d4d; color: #fff; font-weight: 600; border-radius: 14px; padding: 4px 14px; }
+@keyframes rec { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .rec .dot { animation: none; } }
+
 /* toast */
 .toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 30;
@@ -216,7 +240,7 @@ select { width: auto; }
   .pri, .acts button:not(.lnk):not(.pri) { min-height: 44px; padding: 0 16px; }
 
   /* share / versions: bottom sheets too */
-  .pop, body.full .pop {
+  .pop, .pop.wide, body.full .pop {
     position: fixed; left: 0; right: 0; top: calc(var(--vvt) + var(--vvh)); transform: translateY(-100%);
     width: auto; max-width: none; max-height: calc(var(--vvh) * .85); border-radius: 16px 16px 0 0;
     padding: 0 var(--sar) var(--sab) var(--sal); z-index: 15;
@@ -225,6 +249,8 @@ select { width: auto; }
   .pop .ph { border-bottom: 1px solid var(--line); }
   .pop .row { min-height: 44px; }
   .pop input[type=radio], .pop input[type=checkbox] { width: 22px; height: 22px; }
-  .vr { min-height: 48px; }
+  .vr, .fr { min-height: 48px; }
+  .fh, .pop .acts { flex-wrap: wrap; align-items: center; margin-left: 0; }
+  .rec button { min-height: 44px; border-radius: 22px; padding: 0 18px; }
   .toast { top: calc(var(--sat) + var(--bar) + 8px); bottom: auto; }
 }

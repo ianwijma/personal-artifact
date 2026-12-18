@@ -21,6 +21,17 @@ const (
 	TrashIdle    = "idle"
 )
 
+// Server features a page can be given (D47): what lets page code store things
+// on the server. Off by default, one switch each. Device features (microphone)
+// have no switch: the app asks the visitor instead (D48).
+const (
+	PermData  = "data"  // pa.data, the key-value store
+	PermFiles = "files" // pa.files, file storage
+)
+
+// Permissions lists every known server feature.
+var Permissions = []string{PermData, PermFiles}
+
 // Page is a pages row.
 type Page struct {
 	ID             int64
@@ -46,22 +57,40 @@ type Page struct {
 
 	// M5
 	ViewerComments bool
+
+	// Allow is the page's server features, space separated (D47), e.g. "data files".
+	Allow string
+	// File storage limits in MB (D46); nil = the server default.
+	FilesMaxFileMB *int64
+	FilesMaxPageMB *int64
+}
+
+// Allows reports whether the server feature is on for the page.
+func (p Page) Allows(perm string) bool {
+	for _, a := range strings.Fields(p.Allow) {
+		if a == perm {
+			return true
+		}
+	}
+	return false
 }
 
 const pageCols = `id, slug, title, current_version, share_mode, password_hash, share_epoch,
 	expires_at, idle_exempt, trashed_at, trash_reason, last_viewed_at, created_at, updated_at,
-	created_by_token, updated_by_token, share_expires_at, views_total, viewer_comments`
+	created_by_token, updated_by_token, share_expires_at, views_total, viewer_comments,
+	allow, files_max_file_mb, files_max_page_mb`
 
 func scanPage(s interface{ Scan(...any) error }) (Page, error) {
 	var p Page
-	var expires, trashed, viewed, cby, uby, shareExp sql.NullInt64
+	var expires, trashed, viewed, cby, uby, shareExp, maxFile, maxPage sql.NullInt64
 	var reason sql.NullString
 	var idle, vc int
 	if err := s.Scan(&p.ID, &p.Slug, &p.Title, &p.CurrentVersion, &p.ShareMode, &p.PasswordHash,
 		&p.ShareEpoch, &expires, &idle, &trashed, &reason, &viewed, &p.CreatedAt, &p.UpdatedAt,
-		&cby, &uby, &shareExp, &p.ViewsTotal, &vc); err != nil {
+		&cby, &uby, &shareExp, &p.ViewsTotal, &vc, &p.Allow, &maxFile, &maxPage); err != nil {
 		return Page{}, err
 	}
+	p.FilesMaxFileMB, p.FilesMaxPageMB = nullInt(maxFile), nullInt(maxPage)
 	p.ViewerComments = vc != 0
 	p.ShareExpiresAt = nullInt(shareExp)
 	p.ExpiresAt, p.TrashedAt, p.LastViewedAt = nullInt(expires), nullInt(trashed), nullInt(viewed)
@@ -165,6 +194,21 @@ type PagePatch struct {
 	ClearShareExpiresAt bool
 
 	ViewerComments *bool
+
+	Allow *string // space separated permissions
+
+	// File storage limits in MB; Clear* puts the server default back.
+	FilesMaxFileMB      *int64
+	ClearFilesMaxFileMB bool
+	FilesMaxPageMB      *int64
+	ClearFilesMaxPageMB bool
+}
+
+// Empty reports whether the patch changes no page setting (UpdatedByToken aside).
+func (p PagePatch) Empty() bool {
+	q := p
+	q.UpdatedByToken = nil
+	return q == PagePatch{}
 }
 
 // UpdatePage applies the patch and bumps updated_at.
@@ -213,6 +257,19 @@ func (d *DB) UpdatePage(ctx context.Context, id int64, p PagePatch) error {
 			v = 1
 		}
 		add("viewer_comments", v)
+	}
+	if p.Allow != nil {
+		add("allow", *p.Allow)
+	}
+	if p.ClearFilesMaxFileMB {
+		sets = append(sets, "files_max_file_mb = NULL")
+	} else if p.FilesMaxFileMB != nil {
+		add("files_max_file_mb", *p.FilesMaxFileMB)
+	}
+	if p.ClearFilesMaxPageMB {
+		sets = append(sets, "files_max_page_mb = NULL")
+	} else if p.FilesMaxPageMB != nil {
+		add("files_max_page_mb", *p.FilesMaxPageMB)
 	}
 	if p.UpdatedByToken != nil {
 		add("updated_by_token", *p.UpdatedByToken)

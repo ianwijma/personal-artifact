@@ -31,7 +31,8 @@ Inline scripts and styles are fine.
 - Images, media (video/audio) and `fetch`/XHR/WebSocket to any outside site over https (`wss:`) are allowed.
 - The target site must allow CORS for `fetch`.
 - A page can `fetch` its own files with a relative path: `fetch("status.json")`.
-- No camera, microphone, geolocation, USB or payment APIs.
+- Microphone: only through `pa.microphone.record()` (no page setting; the app asks the visitor). See `runtime.md`. `getUserMedia` itself is blocked by the browser in the locked frame.
+- No camera stream, geolocation, USB or payment APIs. A photo or video from the device still works with a file input: `<input type="file" accept="image/*" capture>`; store the result with `pa.files.put`.
 
 ## Sandbox
 

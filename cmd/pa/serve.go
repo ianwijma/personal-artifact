@@ -68,7 +68,7 @@ func runServe(args []string) error {
 		broker = runtime.NewBroker()
 	}
 	diffEngine := &diff.Engine{DB: database, Blob: store, MaxBytes: cfg.DiffMaxKB * 1024}
-	contentDeps := content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, Broker: broker, Diff: diffEngine}
+	contentDeps := content.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, Broker: broker, Diff: diffEngine, BlobMu: blobMu}
 	var counter *stats.Counter
 	if cfg.Stats {
 		counter = stats.New(database, logger, now)

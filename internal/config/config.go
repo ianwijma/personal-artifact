@@ -52,6 +52,10 @@ type Config struct {
 	ProxyTimeout   time.Duration
 	ProxyMaxMB     int
 	ProxyAllowPriv bool
+
+	// Page file storage (D46): server defaults; a page can carry its own.
+	FilesMaxFileMB int
+	FilesMaxMBPage int
 }
 
 // Load reads settings through getenv (os.Getenv in production) and validates them.
@@ -89,6 +93,8 @@ func Load(getenv func(string) string) (Config, error) {
 	c.ProxyTimeout = l.duration("PA_PROXY_TIMEOUT", 30*time.Second)
 	c.ProxyMaxMB = l.integer("PA_PROXY_MAX_MB", 10)
 	c.ProxyAllowPriv = l.boolean("PA_PROXY_ALLOW_PRIVATE", false)
+	c.FilesMaxFileMB = l.integer("PA_FILES_MAX_FILE_MB", 5)
+	c.FilesMaxMBPage = l.integer("PA_FILES_MAX_MB_PER_PAGE", 100)
 
 	// Secret key: base64, at least 32 decoded bytes.
 	if raw := l.str("PA_SECRET_KEY", ""); raw == "" {
@@ -160,6 +166,8 @@ func Load(getenv func(string) string) (Config, error) {
 	l.positive("PA_DIFF_MAX_KB", c.DiffMaxKB > 0)
 	l.positive("PA_DATA_MAX_KB_PER_PAGE", c.DataMaxKBPage > 0)
 	l.positive("PA_DATA_MAX_VALUE_KB", c.DataMaxValKB > 0)
+	l.positive("PA_FILES_MAX_FILE_MB", c.FilesMaxFileMB > 0)
+	l.positive("PA_FILES_MAX_MB_PER_PAGE", c.FilesMaxMBPage > 0)
 	if c.IdleDays < 0 {
 		l.errf("PA_IDLE_DAYS must be >= 0")
 	}

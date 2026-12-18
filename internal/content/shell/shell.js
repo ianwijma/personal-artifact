@@ -114,9 +114,9 @@
   }
 
   // ---- popovers ----
-  var pops = [$('share-pop'), $('versions-pop')].filter(Boolean);
+  var pops = [$('share-pop'), $('versions-pop'), $('files-pop')].filter(Boolean);
   var popOpener = {}; // pop id -> element that opened it (gets the focus back on close)
-  var popTrigger = { 'share-pop': 'act-share', 'versions-pop': 'act-versions' };
+  var popTrigger = { 'share-pop': 'act-share', 'versions-pop': 'act-versions', 'files-pop': 'act-files' };
   function setPop(p, open) {
     var was = !p.hidden;
     p.hidden = !open;
@@ -157,7 +157,7 @@
     if (menu && !menu.hidden && !menu.contains(t) && t !== menuBtn && !menuBtn.contains(t)) setMenu(false);
     pops.forEach(function (p) {
       if (p.hidden || p.contains(t)) return;
-      var a = t.closest && t.closest('#act-share, #act-versions, #act-ver, [data-do]');
+      var a = t.closest && t.closest('#act-share, #act-versions, #act-files, #act-ver, [data-do]');
       if (!a) setPop(p, false);
     });
   });
@@ -310,6 +310,86 @@
         }, 'pri'));
         holder.appendChild(cmp);
       }
+    }).catch(function (err) { holder.textContent = err.message; });
+  }
+
+  // ---- files: what the page is made of, and what it stored (D45) ----
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+    return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
+  }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  function fileLink(text, href, download) {
+    var a = el('a', text, 'fn');
+    a.href = href;
+    a.title = text;
+    if (download) a.setAttribute('download', text);
+    else { a.target = '_blank'; a.rel = 'noopener'; }
+    return a;
+  }
+  function fillFiles(p) {
+    popHead(p, 'Files');
+    var holder = el('div', 'Loading...', 'pb');
+    p.appendChild(holder);
+    var vseg = onCurrent ? 'current' : String(shown);
+    Promise.all([
+      request('GET', apiPage + '/versions/' + vseg + '/files'),
+      request('GET', apiPage + '/files')
+    ]).then(function (r) {
+      var pub = r[0], st = r[1];
+      var pubFiles = pub.files || [], stFiles = st.files || [];
+      holder.textContent = '';
+
+      var h1 = el('div', '', 'fh');
+      h1.appendChild(el('b', 'Page files'));
+      h1.appendChild(el('span', 'v' + pub.version + ' · ' + plural(pubFiles.length, 'file') + ' · ' + fmtSize(pub.size_bytes || 0), 'mut'));
+      holder.appendChild(h1);
+      var base = '/embed/' + encodeURIComponent(slug) + (onCurrent ? '' : '@' + pub.version) + '/';
+      var ul = el('ul', '', 'fl');
+      pubFiles.forEach(function (f) {
+        var li = el('li', '', 'fr');
+        li.appendChild(fileLink(f.path, base + f.path.split('/').map(encodeURIComponent).join('/'), false));
+        if (f.path === pub.entry) li.appendChild(el('span', 'entry', 'tag'));
+        else if (f.role === 'rendered') li.appendChild(el('span', 'rendered', 'tag'));
+        li.appendChild(el('span', fmtSize(f.size), 'mut fs'));
+        ul.appendChild(li);
+      });
+      holder.appendChild(ul);
+
+      var h2 = el('div', '', 'fh');
+      h2.appendChild(el('b', 'Stored by the page'));
+      h2.appendChild(el('span', plural(stFiles.length, 'file') + ' · ' + fmtSize(st.bytes || 0) + ' of ' + st.max_page_mb + ' MB', 'mut'));
+      holder.appendChild(h2);
+      if (!stFiles.length) holder.appendChild(el('p', 'Nothing stored yet. A page stores files with pa.files.put().', 'mut'));
+      var ul2 = el('ul', '', 'fl');
+      stFiles.forEach(function (f) {
+        var li = el('li', '', 'fr');
+        var url = apiPage + '/files/' + encodeURIComponent(f.name);
+        li.appendChild(fileLink(f.name, url, true));
+        li.appendChild(el('span', fmtSize(f.size), 'mut fs'));
+        li.appendChild(el('span', (f.updated_at || '').slice(0, 16).replace('T', ' '), 'mut'));
+        li.appendChild(btn('Delete', function () {
+          if (!window.confirm('Delete ' + f.name + '?')) return;
+          request('DELETE', url).then(function () { fillFiles(p); }).catch(fail);
+        }, 'lnk'));
+        if (/^audio\//.test(f.content_type || '')) {
+          var au = document.createElement('audio');
+          au.controls = true;
+          au.preload = 'none';
+          au.src = url;
+          li.appendChild(au);
+        }
+        ul2.appendChild(li);
+      });
+      holder.appendChild(ul2);
+      var foot = el('div', '', 'acts');
+      foot.appendChild(el('span', 'Max ' + st.max_file_mb + ' MB per file.', 'mut'));
+      if (!st.enabled) foot.appendChild(el('span', 'File storage is off for this page.', 'mut'));
+      var set = el('a', 'Storage settings', 'lnk');
+      set.href = '/details/' + encodeURIComponent(slug) + '#storage';
+      foot.appendChild(set);
+      holder.appendChild(foot);
     }).catch(function (err) { holder.textContent = err.message; });
   }
 
@@ -581,11 +661,142 @@
     selBtn.addEventListener('click', function () { if (Date.now() - selFired > 800) fireSel(); });
   }
 
+  // ---- app bridge (D43): the shell does for the page what its locked frame may not ----
+  // The page's runtime sends {type:'pa:call', id, method, args, token}; the answer is
+  // {type:'pa:result', id, ok, value|error}. Events go out as {type:'pa:event', event, data}.
+  function toFrame(msg) {
+    try { frame.contentWindow.postMessage(msg, '*'); } catch (e) { /* frame gone */ }
+  }
+  function appErr(name, code, message) { return { name: name, code: code, message: message }; }
+  // The frame can navigate to another site, so a call is only served with a valid page
+  // token of this page: the server checks it.
+  function fromPage(tok) {
+    var no = appErr('NotAllowedError', 'not_allowed', 'not a call from this page');
+    if (typeof tok !== 'string' || !tok) return Promise.reject(no);
+    return fetch('/_pa/app/' + encodeURIComponent(slug), { headers: { Authorization: 'PA-Page ' + tok }, credentials: 'omit' })
+      .then(function (res) { if (!res.ok) throw no; });
+  }
+  // Device features have no page setting (D48). The browser asks once for the whole
+  // server, so the app asks a visitor once per page; the owner is not asked.
+  // Once the frame has moved on its own (a link to another site, back/forward) the app
+  // cannot tell what is in it: a public page's token is readable by any site. From then
+  // on everybody is asked every time, the owner too, and the answer is not remembered.
+  function consent(what) {
+    var key = 'pa-ok:' + slug + ':' + what;
+    if (!strayed) {
+      if (owner) return;
+      try { if (localStorage.getItem(key) === '1') return; } catch (e) { /* ask every time */ }
+    }
+    if (!window.confirm('This page wants to use your ' + what + '. Allow?')) {
+      throw appErr('NotAllowedError', 'denied', 'the visitor did not allow the ' + what);
+    }
+    if (strayed) return;
+    try { localStorage.setItem(key, '1'); } catch (e) { /* ask again next time */ }
+  }
+
+  // Microphone: the shell records, shows the Recording pill and hands the audio to the page.
+  var mic = null;
+  var recEl = $('rec');
+  function micClean(m) {
+    clearInterval(m.tick);
+    if (m.stream) m.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (mic === m) { mic = null; recEl.hidden = true; }
+  }
+  // Which document is in the frame: docSeq goes up when the frame moves to another document,
+  // so a recording never outlives, or reaches, a page that did not ask for it. The runtime
+  // says when its document goes away (pa:unload); a load of an already loaded frame is the
+  // fallback. The first load after a move is the new document itself, not a move.
+  // appMove: the next move is one the app knows (it loads a path of this page itself, or
+  // the page announced its own reload). Any other move sets strayed, for good.
+  var docSeq = 0, frameLoaded = false, appMove = false, strayed = false;
+  function frameMoved() {
+    docSeq++;
+    frameLoaded = false;
+    if (!appMove) strayed = true;
+    appMove = false;
+    if (mic) micStop(true);
+  }
+  function micStart(args) {
+    if (mic) throw appErr('InvalidStateError', 'busy', 'a recording is already running');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      throw appErr('NotSupportedError', 'not_supported', 'this browser cannot record audio');
+    }
+    var m = mic = { chunks: [] };
+    var max = Math.min(Math.max(parseInt(args && args.maxSeconds, 10) || 600, 1), 3600);
+    return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      m.stream = stream;
+      if (mic !== m) throw appErr('AbortError', 'cancelled', 'the recording was cancelled');
+      var rec = m.rec = new MediaRecorder(stream);
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) m.chunks.push(e.data); };
+      rec.onstop = function () {
+        micClean(m);
+        toFrame({ type: 'pa:event', event: 'microphone.end', data: m.cancelled ?
+          { error: appErr('AbortError', 'cancelled', 'the recording was cancelled') } :
+          { blob: new Blob(m.chunks, { type: rec.mimeType || 'audio/webm' }) } });
+      };
+      rec.start();
+      m.started = Date.now();
+      $('rec-time').textContent = '0:00';
+      m.tick = setInterval(function () {
+        var s = Math.floor((Date.now() - m.started) / 1000);
+        $('rec-time').textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+        if (s >= max) micStop();
+      }, 250);
+      recEl.hidden = false;
+      return { mimeType: rec.mimeType };
+    }).catch(function (err) {
+      micClean(m);
+      throw err && err.code ? err : appErr((err && err.name) || 'NotAllowedError', 'denied', (err && err.message) || 'the microphone is not available');
+    });
+  }
+  function micStop(cancel) {
+    var m = mic;
+    if (!m) throw appErr('InvalidStateError', 'not_recording', 'no recording is running');
+    if (cancel) m.cancelled = true;
+    if (m.rec && m.rec.state !== 'inactive') m.rec.stop();
+    else if (!m.rec) mic = null; // still waiting for the permission prompt
+  }
+  if (recEl) $('rec-stop').addEventListener('click', function () { if (mic) micStop(); });
+
+  var appMethods = {
+    'microphone.start': function (args, tok) {
+      var seq = docSeq;
+      return fromPage(tok).then(function () {
+        if (seq !== docSeq) throw appErr('AbortError', 'cancelled', 'the page that asked is gone');
+        if (mic) throw appErr('InvalidStateError', 'busy', 'a recording is already running');
+        consent('microphone');
+        return micStart(args);
+      });
+    },
+    'microphone.stop': function () { micStop(false); },
+    'microphone.cancel': function () { micStop(true); }
+  };
+  function appCall(d) {
+    var id = d.id;
+    var fn = Object.prototype.hasOwnProperty.call(appMethods, d.method) ? appMethods[d.method] : null;
+    new Promise(function (resolve) {
+      if (!fn) throw appErr('NotSupportedError', 'unknown_method', 'unknown app call ' + d.method);
+      resolve(fn(d.args || {}, d.token));
+    }).then(function (v) {
+      toFrame({ type: 'pa:result', id: id, ok: true, value: v });
+    }, function (err) {
+      toFrame({ type: 'pa:result', id: id, ok: false,
+        error: appErr((err && err.name) || 'Error', (err && err.code) || 'failed', (err && err.message) || 'app call failed') });
+    });
+  }
+
   // ---- frame protocol ----
   window.addEventListener('message', function (e) {
     if (e.source !== frame.contentWindow || !e.data) return;
     var d = e.data;
-    if (d.type === 'pa:navigate') {
+    if (d.type === 'pa:call') {
+      toFrame({ type: 'pa:ack', id: d.id });
+      appCall(d);
+    } else if (d.type === 'pa:unload') {
+      frameMoved();
+    } else if (d.type === 'pa:reload') {
+      appMove = true;
+    } else if (d.type === 'pa:navigate') {
       var u;
       try { u = new URL(String(d.href), location.origin); } catch (err) { return; }
       // Allowed: /embed/<id>... or /embed/~<any token>/<id>... (the frame may pick up a new token
@@ -599,6 +810,7 @@
         if (p.indexOf(pres[i]) === 0) rest = p.slice(pres[i].length);
       }
       if (u.origin !== location.origin || rest === null || !/^(@\d+(~\d+)?)?\//.test(rest)) return;
+      appMove = true;
       frame.src = u.pathname + u.search;
     } else if (d.type === 'pa:version') {
       // The frame reloaded onto a newer version (reload bar): the label follows.
@@ -621,7 +833,11 @@
       renderComments();
     }
   });
-  frame.addEventListener('load', function () { selAnchor = null; showSelBar(); sendAnchors(); });
+  frame.addEventListener('load', function () {
+    selAnchor = null; showSelBar(); sendAnchors();
+    if (frameLoaded) frameMoved(); // moved without a pa:unload (a document without the runtime)
+    frameLoaded = true;
+  });
 
   // ---- wiring ----
   function on(id, fn) {
@@ -638,6 +854,7 @@
   });
   on('act-share', function () { togglePop($('share-pop'), fillShare); });
   on('act-versions', function () { togglePop($('versions-pop'), fillVersions); });
+  on('act-files', function () { togglePop($('files-pop'), fillFiles); });
   on('act-trash', function () { setMenu(false); trash(); });
 
   if (commentsOn && body.getAttribute('data-open-comments') === 'true') openPanel(true);

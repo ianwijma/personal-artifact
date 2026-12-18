@@ -52,6 +52,7 @@ func newEnv(t *testing.T) *env {
 	cfg := config.Config{
 		PublicURL: publicURL, SecretKey: bytes.Repeat([]byte("k"), 32), OwnerPassHash: hash,
 		SessionTTL: time.Hour, MaxUploadMB: 1, MaxFiles: 50, Dev: true, DataMaxValKB: 64, DataMaxKBPage: 1024,
+		FilesMaxFileMB: 1, FilesMaxMBPage: 2,
 	}
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	a := auth.New(d, cfg)

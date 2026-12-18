@@ -45,8 +45,12 @@ Show any `warnings` to the user (usually root-absolute URLs that will not work; 
 
 ## Page services
 
-- Pages can keep small shared data with `pa.data.get/set/delete/list` (JSON values, one store per page).
+- **Server storage is off by default.** A page that uses `pa.data` or `pa.files` must be published with the switch: `--allow data`, `--allow files` or `--allow data,files` (later: `pa allow <slug> data files`; it sets the whole list, `none` clears it). Without it the page's calls fail with `403 not_enabled`. Turn on only what the page uses.
+- Pages can keep small shared data with `pa.data.get/set/delete/list` (JSON values, one store per page). Needs `--allow data`.
 - Pages that need an API key use `window.pa.fetch("<secret-name>", path, init)`; never put keys in page files, argv or chat. The user sets the value: `pa secret set <name> --upstream URL --header "Name: tmpl" --value-stdin`, then `pa secret attach <name> <slug>`. It works only while the owner views the page.
+- Pages can store binary files (a recording, an upload) with `pa.files.put(name, blob)`. Needs `--allow files`. The page can only write; you fetch them with `pa files <slug> get --all --out <dir> --json`. Default limits: 5 MB per file, 100 MB per page (`pa files <slug> limit` changes them).
+- Pages can record audio with `pa.microphone.record()`. No page setting needed: the app asks the visitor. `navigator.mediaDevices.getUserMedia` does not work in a page; always use `pa.microphone`.
+- `pa info <slug> --json` shows the page size (`size_bytes`), the storage switches that are on (`allow`) and stored files (`files`).
 - Details: `references/runtime.md`.
 
 ## Feedback
@@ -56,7 +60,7 @@ When the user says they left feedback: run `pa comments <slug> --state open --js
 ## Other commands
 
 Full table and JSON shapes: `references/cli.md`.
-Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa compare <slug> <a> <b>` (what changed between versions; only text changes are marked), `pa export <slug>` (opens the print view; the user saves it as PDF), `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`.
+Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa compare <slug> <a> <b>` (what changed between versions; only text changes are marked), `pa export <slug>` (opens the print view; the user saves it as PDF), `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`, `pa allow <slug> data files|none`, `pa files <slug> list|get|put|rm|clear|limit`.
 
 ## Exit codes
 

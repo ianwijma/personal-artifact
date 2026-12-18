@@ -23,7 +23,7 @@
 <div class="body">
 <h3><a href="/page/{{path .Slug}}">{{.Title}}</a></h3>
 <div class="meta"><span><b>{{.ViewsTotal}}</b> views ({{.Views30d}} in 30d)</span><span>Updated {{short .UpdatedAt}}</span><span>v{{.Version}}</span><span class="share">{{.ShareMode}}</span></div>
-<div class="meta small"><code>{{.Slug}}</code><span>{{.Account}}</span><span>Viewed {{if .LastViewedAt}}{{short (deref .LastViewedAt)}}{{else}}never{{end}}</span></div>
+<div class="meta small"><code>{{.Slug}}</code><span>{{.Account}}</span><span>Viewed {{if .LastViewedAt}}{{short (deref .LastViewedAt)}}{{else}}never{{end}}</span><span>{{size .SizeBytes}}{{if .Files.Count}} + {{size .Files.Bytes}} stored{{end}}</span></div>
 <div class="tags">{{range .Tags}}<a class="tag" href="/?tag={{.}}">{{.}}</a>{{end}}</div>
 <div class="acts"><a class="btn p" href="/page/{{path .Slug}}">Open page</a><a class="btn" href="/details/{{path .Slug}}">Settings</a></div>
 </div>

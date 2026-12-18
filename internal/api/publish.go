@@ -22,6 +22,10 @@ type publishMeta struct {
 	Expire   *string         `json:"expire"`
 	Share    *string         `json:"share"`
 	Password *string         `json:"password"`
+
+	Allow          *[]string       `json:"allow"`             // app permissions (D44)
+	FilesMaxFileMB json.RawMessage `json:"files_max_file_mb"` // MB, null = server default (D46)
+	FilesMaxPageMB json.RawMessage `json:"files_max_page_mb"`
 }
 
 // publish handles POST /api/v1/publish.
@@ -159,6 +163,12 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 	if shareChanged && patch.ShareMode != nil && *patch.ShareMode != db.ShareLink {
 		patch.ClearShareExpiresAt = true // switching away from link mode clears the link expiry
 	}
+	// Permissions and file limits: page settings like share; only what is given changes.
+	settingsChanged, e := settingsPatch(base, meta.Allow, meta.FilesMaxFileMB, meta.FilesMaxPageMB, &patch)
+	if e != nil {
+		e.write(w)
+		return
+	}
 	if never {
 		patch.ClearExpiresAt = true
 		t := true
@@ -205,7 +215,7 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		same := err == nil && cur.ManifestHash == res.ManifestHash
-		changed := shareChanged || (meta.Title != nil && *meta.Title != page.Title)
+		changed := shareChanged || settingsChanged || (meta.Title != nil && *meta.Title != page.Title)
 		if meta.Expire != nil && (!never || page.ExpiresAt != nil || !page.IdleExempt) {
 			changed = true
 		}
@@ -296,7 +306,7 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
-	if shareChanged || patch.ClearExpiresAt || patch.ExpiresAt != nil {
+	if shareChanged || settingsChanged || patch.ClearExpiresAt || patch.ExpiresAt != nil {
 		patch.UpdatedByToken = tokenID(r)
 		if err := a.deps.DB.UpdatePage(ctx, pageID, patch); err != nil {
 			a.internal(w, err)

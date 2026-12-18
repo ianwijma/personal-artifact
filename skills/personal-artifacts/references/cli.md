@@ -13,7 +13,7 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 |---|---|---|
 | `pa login --server URL` | token from stdin, checks whoami, saves config | `{server, token_label}` |
 | `pa whoami` | check server and token | `{server, token_label}` |
-| `pa publish <file\|dir> [--id id] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin]` | no `--id` creates a new page (server gives the ID, in `slug`); `--id` updates that page (unknown id: exit 4); `--slug` is a usage error; tar.gz upload; skips `.git/` and `.DS_Store`; a single file is packed under its base name | Publish result (+ `warnings`) |
+| `pa publish <file\|dir> [--id id] [--title t] [--tag x]... [--expire 7d\|date\|never] [--share mode] [--password-stdin] [--allow data,files] [--file-mb N] [--page-mb N]` | no `--id` creates a new page (server gives the ID, in `slug`); `--id` updates that page (unknown id: exit 4); `--slug` is a usage error; tar.gz upload; skips `.git/` and `.DS_Store`; a single file is packed under its base name; `--allow` sets the page's server storage switches (`data` for `pa.data`, `files` for `pa.files`; off by default; `none` clears). It sets the whole list: on an update, name every switch the page needs (`--allow files` alone turns `data` off); without `--allow` an update keeps the list, `--file-mb`/`--page-mb` the file storage limits (see `runtime.md`) | Publish result (+ `warnings`) |
 | `pa list [--q text] [--tag t] [--account a] [--trash] [--limit n]` | list pages | `{pages:[Page], next_cursor}` |
 | `pa info <slug>` | one page | `Page` |
 | `pa versions <slug>` | version history | `{versions:[{number, created_at, account, size_bytes, current, ...}]}` |
@@ -35,6 +35,12 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 | `pa data <slug> list [--prefix p]` / `get <key>` | read the page data store (see `runtime.md`) | `{items:[{key, value, updated_at}]}` / `{key, value, updated_at}` |
 | `pa data <slug> set <key> --value-stdin` | write a JSON value read from stdin | `{key, value, updated_at}` |
 | `pa data <slug> rm <key>` / `clear` | delete one key / every key | `{key, deleted:true}` / `{slug, cleared:true}` |
+| `pa allow <slug> [data] [files] \| none` | server storage switches of the page, off by default: `data` lets the page use `pa.data`, `files` lets it use `pa.files`. Sets the whole list (`pa allow <slug> data files` for both); no argument shows the current list | `Page` (see `allow`) |
+| `pa files <slug> list` | files the page stored with `pa.files.put` | `{files:[{name, size, content_type, created_at, updated_at}], count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` |
+| `pa files <slug> get <name>... \| --all [--out dir] [--force]` | download stored files; default out `.`; refuses to overwrite without `--force` | `{slug, files:[{name, path, size, content_type}]}` |
+| `pa files <slug> put <file> [--name n]` | store a local file | `{name, size, content_type, created_at, updated_at}` |
+| `pa files <slug> rm <name>` / `clear` | delete one stored file / every stored file | `{name, deleted:true}` / `{slug, cleared:true}` |
+| `pa files <slug> limit [--file-mb N\|default] [--page-mb N\|default]` | show or set the storage limits of the page (server defaults: 5 MB per file, 100 MB per page) | `{count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` |
 | `pa secret list` | proxy secrets (metadata only, the value is never returned) | `{secrets:[{name, upstream_base, inject_kind, inject_name, inject_template, rate_per_min, pages, created_at, updated_at}]}` |
 | `pa secret set <name> --upstream URL --header "Name: tmpl"\|--query name [--rate N] --value-stdin` | create or update; `{{value}}` in the header template is replaced by the secret. Without `--value-stdin` on an existing secret the value is kept. The value is read from stdin only | secret metadata |
 | `pa secret rm <name>` | delete | `{name, deleted:true}` |
@@ -49,7 +55,8 @@ Server-side only: `pa serve`, `pa admin token create --label L`, `pa admin hash-
 ## Shapes
 
 Publish result / `Page` core fields:
-`slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, share_expires_at?, expires_at, trashed_at, tags, account, updated_at, views_30d, views_total, last_viewed_at, warnings?`.
+`slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, share_expires_at?, expires_at, trashed_at, tags, account, updated_at, views_30d, views_total, last_viewed_at, size_bytes, allow, files, warnings?`.
+`size_bytes` is the size of the current version. `allow` is the list of server storage switches that are on (`data`, `files`). `files` is `{enabled, count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` for the files the page stored.
 `url` is `<server>/page/<slug>` (framed view; bare content is `/embed/<slug>/`). `created:false` means no new version (exit 0); a change of only title, tags or expiry still updates the page.
 
 Share modes: `private` (owner only), `link` (secret URL), `password`, `public`.

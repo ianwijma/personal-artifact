@@ -89,6 +89,12 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/pages/{slug}/data/{key}", a.getData)
 	mux.HandleFunc("PUT /api/v1/pages/{slug}/data/{key}", a.putData)
 	mux.HandleFunc("DELETE /api/v1/pages/{slug}/data/{key}", a.deleteData)
+	mux.HandleFunc("GET /api/v1/pages/{slug}/versions/{n}/files", a.versionFiles)
+	mux.HandleFunc("GET /api/v1/pages/{slug}/files", a.listFiles)
+	mux.HandleFunc("DELETE /api/v1/pages/{slug}/files", a.clearFiles)
+	mux.HandleFunc("GET /api/v1/pages/{slug}/files/{name}", a.getFile)
+	mux.HandleFunc("PUT /api/v1/pages/{slug}/files/{name}", a.putFile)
+	mux.HandleFunc("DELETE /api/v1/pages/{slug}/files/{name}", a.deleteFile)
 	mux.HandleFunc("GET /api/v1/secrets", a.listSecrets)
 	mux.HandleFunc("POST /api/v1/secrets", a.createSecret)
 	mux.HandleFunc("PUT /api/v1/secrets/{name}", a.putSecret)
@@ -200,6 +206,10 @@ type pageOut struct {
 	LastViewedAt   *string `json:"last_viewed_at"`
 
 	ViewerComments bool `json:"viewer_comments"`
+
+	SizeBytes int64    `json:"size_bytes"` // the current version's files
+	Allow     []string `json:"allow"`      // app permissions (D44)
+	Files     filesOut `json:"files"`      // stored files: usage and limits (D45, D46)
 }
 
 type publishOut struct {
@@ -280,8 +290,17 @@ func (a *API) buildPage(ctx context.Context, p db.Page, labels map[int64]string,
 		if err != nil {
 			return out, err
 		}
-		out.Kind = v.Kind
+		out.Kind, out.SizeBytes = v.Kind, v.SizeBytes
 	}
+	out.Allow = strings.Fields(p.Allow)
+	if out.Allow == nil {
+		out.Allow = []string{}
+	}
+	n, b, err := a.deps.DB.PageFilesUsage(ctx, p.ID)
+	if err != nil {
+		return out, err
+	}
+	out.Files = a.filesOut(p, n, b)
 	if count {
 		n, err := a.deps.DB.CountVersions(ctx, p.ID)
 		if err != nil {

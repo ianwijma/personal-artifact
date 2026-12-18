@@ -97,6 +97,89 @@
       '/' + String(path || '').replace(/^\/+/, ''), init);
   };
 
+  // Page file storage (D45): pa.files.put(name, data) stores one file (a recording, an
+  // upload). A page can only write; the owner reads the files back (file explorer, `pa files`).
+  // data: Blob, File, ArrayBuffer, typed array or string. Resolves with {name, size, content_type, ...}.
+  window.pa.files = {
+    put: function (name, data, opts) {
+      var type = (opts && opts.type) || (data && data.type) || 'application/octet-stream';
+      return rt.req('/_pa/files/' + encodeURIComponent(page) + '/' + encodeURIComponent(name),
+        { method: 'PUT', body: data, headers: { 'Content-Type': type } })
+        .then(function (res) { return res.ok ? res.json() : fail(res); });
+    }
+  };
+
+  // App bridge (D43): the page's frame is locked, so the browser refuses some features in
+  // it (microphone, ...). The app shell around the frame does them for the page: rt.app()
+  // sends one call and resolves with its answer; the shell can also send events.
+  // Works in the framed and full page view, not on a bare /embed/ link.
+  function appError(e) {
+    e = e || {};
+    var err = new Error(e.message || 'app call failed');
+    if (e.name) err.name = e.name;
+    err.code = e.code;
+    return err;
+  }
+  var calls = {}, callSeq = 0, appEvents = {};
+  rt.app = function (method, args) {
+    var noApp = appError({ name: 'NotSupportedError', code: 'no_app',
+      message: 'pa.' + method.split('.')[0] + ' needs the framed or full page view (/page/ or /full/), not the bare /embed/ link' });
+    if (window.parent === window) return Promise.reject(noApp);
+    return new Promise(function (resolve, reject) {
+      var id = ++callSeq;
+      // The app answers every call at once with pa:ack. No ack: the parent is not the app
+      // (the page is embedded in another site).
+      var c = calls[id] = { resolve: resolve, reject: reject };
+      c.wait = setTimeout(function () { delete calls[id]; reject(noApp); }, 3000);
+      window.parent.postMessage({ type: 'pa:call', id: id, method: method, args: args || {}, token: token }, rt.origin);
+    });
+  };
+  // Tell the app when this document goes away, so it ends what it was doing for it.
+  window.addEventListener('pagehide', function () {
+    if (window.parent === window) return;
+    try { window.parent.postMessage({ type: 'pa:unload' }, rt.origin); } catch (e) { /* no app */ }
+  });
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || window.parent === window || (rt.origin && e.origin !== rt.origin)) return;
+    var d = e.data;
+    if (!d) return;
+    if (d.type === 'pa:ack' && calls[d.id]) {
+      clearTimeout(calls[d.id].wait);
+    } else if (d.type === 'pa:result' && calls[d.id]) {
+      var c = calls[d.id];
+      delete calls[d.id];
+      clearTimeout(c.wait);
+      if (d.ok) c.resolve(d.value); else c.reject(appError(d.error));
+    } else if (d.type === 'pa:event' && typeof appEvents[d.event] === 'function') {
+      appEvents[d.event](d.data || {});
+    }
+  });
+
+  // Microphone (D48, no page setting): the app asks the visitor for the microphone and
+  // records for the page. pa.microphone.record({maxSeconds}) resolves
+  // once recording runs, with {mimeType, done, stop(), cancel()}: stop() ends it and resolves
+  // with the audio Blob; `done` resolves with the same Blob however the recording ended
+  // (stop(), the app's Stop button, maxSeconds) and rejects (AbortError) on cancel().
+  window.pa.microphone = {
+    record: function (opts) {
+      return rt.app('microphone.start', { maxSeconds: opts && opts.maxSeconds }).then(function (info) {
+        var res, rej;
+        var done = new Promise(function (a, b) { res = a; rej = b; });
+        done.catch(function () { /* a page that only uses stop() gets no unhandled rejection */ });
+        appEvents['microphone.end'] = function (d) {
+          delete appEvents['microphone.end'];
+          if (d.blob) res(d.blob); else rej(appError(d.error));
+        };
+        return {
+          mimeType: info && info.mimeType,
+          done: done,
+          stop: function () { rt.app('microphone.stop').catch(function () { /* already ended */ }); return done; },
+          cancel: function () { rt.app('microphone.cancel').catch(function () { /* already ended */ }); }
+        };
+      });
+    }
+  };
+
   rt.notifyUpdate = function (n) {
     rt.updateListeners.forEach(function (cb) {
       try { cb(n); } catch (e) { /* page code must not break the runtime */ }
@@ -136,7 +219,11 @@
         text = document.createElement('span');
         var reload = document.createElement('button');
         reload.textContent = 'Reload';
-        reload.onclick = function () { location.reload(); };
+        reload.onclick = function () {
+          // Tell the app this move is the page's own reload, not a move to another site.
+          if (window.parent !== window) window.parent.postMessage({ type: 'pa:reload' }, rt.origin);
+          location.reload();
+        };
         var close = document.createElement('button');
         close.className = 'x';
         close.setAttribute('aria-label', 'Dismiss');

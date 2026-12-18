@@ -31,11 +31,19 @@ func (a *API) patchPage(w http.ResponseWriter, r *http.Request) {
 		Tags       *[]string       `json:"tags"`
 		ExpiresAt  json.RawMessage `json:"expires_at"`
 		IdleExempt *bool           `json:"idle_exempt"`
+
+		Allow          *[]string       `json:"allow"`             // app permissions (D44)
+		FilesMaxFileMB json.RawMessage `json:"files_max_file_mb"` // MB, null = server default (D46)
+		FilesMaxPageMB json.RawMessage `json:"files_max_page_mb"`
 	}
 	if !decodeBody(w, r, &body) {
 		return
 	}
 	patch := db.PagePatch{IdleExempt: body.IdleExempt, UpdatedByToken: tokenID(r)}
+	if _, e := settingsPatch(p, body.Allow, body.FilesMaxFileMB, body.FilesMaxPageMB, &patch); e != nil {
+		e.write(w)
+		return
+	}
 	if body.Title != nil {
 		if *body.Title == "" || utf8.RuneCountInString(*body.Title) > maxTitleRunes {
 			invalid("invalid_title", "title must be 1-200 characters").write(w)

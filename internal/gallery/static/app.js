@@ -15,11 +15,20 @@
     var body = {};
     Array.prototype.forEach.call(form.elements, function (el) {
       if (!el.name) return;
+      if (el.type === 'checkbox' && el.hasAttribute('data-in-list')) { // checked boxes of one name form a list
+        body[el.name] = body[el.name] || [];
+        if (el.checked) body[el.name].push(el.value);
+        return;
+      }
       if (el.type === 'checkbox') { body[el.name] = el.checked; return; }
       var v = el.value;
       if (v === '' && el.hasAttribute('data-skip-empty')) return;
       if (v === '' && el.hasAttribute('data-null-empty')) { body[el.name] = null; return; }
-      if (el.hasAttribute('data-int')) { body[el.name] = parseInt(v, 10); return; }
+      if (el.hasAttribute('data-int')) {
+        var n = parseInt(v, 10);
+        body[el.name] = isNaN(n) ? v : n; // not a number: the server rejects it, instead of null resetting the value
+        return;
+      }
       if (el.hasAttribute('data-list')) {
         body[el.name] = v.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
         return;

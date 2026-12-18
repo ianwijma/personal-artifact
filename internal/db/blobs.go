@@ -25,12 +25,14 @@ func (d *DB) GetBlob(ctx context.Context, sha256 string) (Blob, error) {
 	return b, notFound(err)
 }
 
-// ListUnreferencedBlobs returns blobs not used by any version_file and created
-// before olderThan (unix seconds), so fresh uploads are not collected mid-publish.
+// ListUnreferencedBlobs returns blobs not used by any version_file or page_file
+// and created before olderThan (unix seconds), so fresh uploads are not
+// collected mid-publish.
 func (d *DB) ListUnreferencedBlobs(ctx context.Context, olderThan int64) ([]Blob, error) {
 	rows, err := d.QueryContext(ctx,
 		`SELECT sha256, size, created_at FROM blobs b
 		 WHERE created_at < ? AND NOT EXISTS (SELECT 1 FROM version_files f WHERE f.blob_sha256 = b.sha256)
+		   AND NOT EXISTS (SELECT 1 FROM page_files pf WHERE pf.blob_sha256 = b.sha256)
 		 ORDER BY created_at`, olderThan)
 	if err != nil {
 		return nil, err
