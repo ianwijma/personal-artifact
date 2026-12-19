@@ -200,7 +200,12 @@
         r.name = 'share-mode';
         r.value = m[0];
         r.checked = m[0] === cur;
-        r.addEventListener('change', sync);
+        r.addEventListener('change', function () {
+          sync();
+          // Save at once, so a picked mode is never lost by closing the sheet.
+          // Password needs the field first: it saves with the Save button.
+          if (r.checked && m[0] !== 'password') autoSave();
+        });
         radios[m[0]] = r;
         lab.appendChild(r);
         lab.appendChild(el('span', m[1]));
@@ -224,6 +229,7 @@
       var vc = document.createElement('input');
       vc.type = 'checkbox';
       vc.checked = !!pg.viewer_comments;
+      vc.addEventListener('change', function () { if (selected() !== 'password' || pg.share_mode === 'password') autoSave(); });
       vcLab.appendChild(vc);
       vcLab.appendChild(el('span', 'Viewers can comment'));
       holder.appendChild(vcLab);
@@ -236,18 +242,34 @@
         for (var k in radios) if (radios[k].checked) return k;
         return cur;
       }
+      // Saves run one after another, so the last pick always wins.
+      var chain = Promise.resolve(), timer = 0;
+      function save(redraw) {
+        clearTimeout(timer);
+        chain = chain.then(function () {
+          var m = selected();
+          var data = { mode: m, viewer_comments: vc.checked };
+          if (m === 'password' && pw.value) data.password = pw.value;
+          if (m === 'link') data.expire = ex.value.trim() === '' ? null : ex.value.trim();
+          return request('PUT', apiPage + '/share', data).then(function () {
+            pg.share_mode = m;
+            toast('Saved');
+            if (redraw) fillShare(p);
+          }).catch(function (err) {
+            fail(err);
+            fillShare(p); // show what is really stored
+          });
+        });
+      }
+      // Auto-save waits a moment: arrow keys step through every mode, and
+      // only the one the user stops on should be saved (no re-render meanwhile).
+      function autoSave() {
+        clearTimeout(timer);
+        timer = setTimeout(function () { if (selected() !== 'password') save(false); }, 600);
+      }
       sync();
       var acts = el('div', '', 'acts');
-      acts.appendChild(btn('Save', function () {
-        var m = selected();
-        var data = { mode: m, viewer_comments: vc.checked };
-        if (m === 'password' && pw.value) data.password = pw.value;
-        if (m === 'link') data.expire = ex.value.trim() === '' ? null : ex.value.trim();
-        request('PUT', apiPage + '/share', data).then(function () {
-          toast('Saved');
-          fillShare(p);
-        }).catch(fail);
-      }, 'pri'));
+      acts.appendChild(btn('Save', function () { save(true); }, 'pri'));
       acts.appendChild(btn('Copy share link', function () {
         request('GET', apiPage).then(function (g) {
           copy((g.share_mode === 'link' && g.secret_url) ? g.secret_url : g.url);

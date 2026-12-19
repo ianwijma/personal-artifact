@@ -124,6 +124,7 @@ Errors: `{"error":{"code":"<code>","message":"..."}}`.
 | `GET /healthz` | | 200 `ok` (process up) |
 | `GET /readyz` | | 200 when DB and storage reachable |
 | `GET /api/v1/whoami` | | `{token_label}` or `{owner:true}` |
+| `GET /api/v1/audit` (D52) | `slug, limit (<=500, default 50), before (entry id)` | `{entries:[{id, at, actor, action, slug, details, summary}], next_before}`, newest first; `actor` = `web`, `token:<label>` or `system` |
 | `POST /api/v1/publish` | multipart: `meta` (JSON) + `archive` (tar.gz) | `201` new version, `200` unchanged; body = Publish result |
 | `GET /api/v1/pages` | `q, tag, account, state=active\|trash, limit (<=200), cursor` | `{pages:[Page], next_cursor}` |
 | `GET /api/v1/pages/{slug}` | | `Page` with `versions_count`, `tags` |
@@ -383,6 +384,7 @@ Added by later milestones:
 | D45 | `pa files <slug> get <name>... \| --all [--out dir] [--force]` | `{slug, files:[{name, path, size, content_type}]}` |
 | D45 | `pa files <slug> put <file> [--name n]` / `rm <name>` / `clear` | file item / `{name, deleted:true}` / `{slug, cleared:true}` |
 | D46 | `pa files <slug> limit [--file-mb N\|default] [--page-mb N\|default]` | `{count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` |
+| D52 | `pa audit [<slug>] [--limit 50]` | `{entries:[{id, at, actor, action, slug, details, summary}], next_before}`; plain: one line per entry (time, actor, action, slug, summary) |
 
 Output rules:
 - Without `--json`: human text; `publish` prints only the URL on stdout (warnings on stderr).

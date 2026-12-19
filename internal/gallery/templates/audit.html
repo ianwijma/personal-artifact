@@ -1,0 +1,25 @@
+{{define "audit"}}{{template "head" .}}
+<h1>Audit log</h1>
+<p class="sub">Every change to pages, settings, secrets and tokens, newest first</p>
+{{if .Entries}}
+<section class="panel">
+{{template "auditTable" .Entries}}
+</section>
+{{if .Next}}<p class="pager"><a class="btn" href="{{.Next}}">Older</a></p>{{end}}
+{{else}}<p class="empty">No changes logged yet.</p>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "auditTable"}}<table class="audit">
+<thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Page</th><th>Details</th></tr></thead>
+<tbody>
+{{range .}}
+<tr>
+<td>{{short .At}}</td>
+<td>{{.Actor}}</td>
+<td><code>{{.Action}}</code></td>
+<td>{{if .Slug}}<a href="/details/{{path .Slug}}"><code>{{.Slug}}</code></a>{{end}}</td>
+<td>{{.Summary}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>{{end}}

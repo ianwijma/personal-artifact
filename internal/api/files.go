@@ -183,6 +183,7 @@ func (a *API) putFile(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.audit(r, "file.put", p, map[string]any{"name": f.Name, "size": f.Size})
 	writeJSON(w, http.StatusOK, filestore.ToItem(f))
 }
 
@@ -201,6 +202,7 @@ func (a *API) deleteFile(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.audit(r, "file.delete", p, map[string]any{"name": r.PathValue("name")})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -210,9 +212,13 @@ func (a *API) clearFiles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := a.deps.DB.ClearPageFiles(r.Context(), p.ID); err != nil {
+	n, err := a.deps.DB.ClearPageFiles(r.Context(), p.ID)
+	if err != nil {
 		a.internal(w, err)
 		return
+	}
+	if n > 0 {
+		a.audit(r, "file.clear", p, map[string]any{"files": n})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -154,6 +154,7 @@ func (g *Gallery) Handler() http.Handler {
 	mux.HandleFunc("GET /trash", g.guard(g.trash))
 	mux.HandleFunc("GET /tokens", g.guard(g.tokens))
 	mux.HandleFunc("GET /secrets", g.guard(g.secrets))
+	mux.HandleFunc("GET /audit", g.guard(g.audit))
 	return mux
 }
 

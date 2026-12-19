@@ -105,6 +105,12 @@ func TestExpire(t *testing.T) {
 			t.Fatalf("page %d wrongly trashed", id)
 		}
 	}
+	// The audit log has one system entry for the expired page (D52).
+	log, err := e.d.ListAudit(context.Background(), db.AuditQuery{})
+	if err != nil || len(log) != 1 || log[0].Actor != db.ActorSystem || log[0].Action != "page.trash" ||
+		log[0].Slug != "past" || log[0].Details != `{"reason":"expired"}` {
+		t.Fatalf("audit = %+v, err %v", log, err)
+	}
 }
 
 func TestIdle(t *testing.T) {

@@ -80,6 +80,18 @@
     call(f, f.getAttribute('data-method') || 'POST', url, formBody(f), f);
   });
 
+  // A field with data-autosave saves its form as soon as it changes, so a
+  // picked value is never lost by leaving the page. data-autosave-skip names a
+  // value that needs more input first (it saves with the form's button).
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el.hasAttribute || !el.hasAttribute('data-autosave') || !el.form) return;
+    if (el.value === el.getAttribute('data-autosave-skip')) return;
+    // A password typed for another mode would make the save fail: drop it.
+    Array.prototype.forEach.call(el.form.querySelectorAll('input[type=password]'), function (p) { p.value = ''; });
+    if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  });
+
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button[data-api]');
     if (!b) return;

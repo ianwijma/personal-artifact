@@ -41,6 +41,9 @@ func (e *env) pub(slug, file string, extra ...string) map[string]any {
 	if _, err := e.d.ExecContext(e.t.Context(), `UPDATE pages SET slug = ? WHERE slug = ?`, slug, got); err != nil {
 		e.t.Fatal(err)
 	}
+	if _, err := e.d.ExecContext(e.t.Context(), `UPDATE audit_log SET slug = ? WHERE slug = ?`, slug, got); err != nil {
+		e.t.Fatal(err)
+	}
 	m["slug"] = slug
 	return m
 }

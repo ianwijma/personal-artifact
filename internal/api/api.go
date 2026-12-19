@@ -70,6 +70,7 @@ func New(d Deps) *API {
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/whoami", a.whoami)
+	mux.HandleFunc("GET /api/v1/audit", a.listAudit)
 	mux.HandleFunc("POST /api/v1/publish", a.publish)
 	mux.HandleFunc("GET /api/v1/pages", a.listPages)
 	mux.HandleFunc("GET /api/v1/pages/{slug}", a.getPage)
