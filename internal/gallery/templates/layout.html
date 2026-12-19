@@ -18,6 +18,7 @@
 <a href="/secrets"{{if eq .Nav "secrets"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Secrets</a>
 </nav>
 <form class="foot" method="post" action="/logout"><button type="submit">Log out</button></form>
+{{with build}}<p class="ver">{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener" title="Release notes on GitHub">{{.Label}}</a>{{else}}{{.Label}}{{end}}</p>{{end}}
 </aside>
 <main{{if .Wide}} class="wide"{{end}}>
 <p id="msg" role="alert"></p>
