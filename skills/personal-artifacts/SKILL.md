@@ -1,6 +1,6 @@
 ---
 name: personal-artifacts
-description: Publish pages (HTML, Markdown or a folder) to the user's own self-hosted Personal Artifacts server with the `pa` CLI. Use ONLY when the user explicitly asks to publish to their own server ("my artifacts", "homelab", "pa"). It does not replace the built-in Artifact tool; for a normal "make an artifact" request, use that instead.
+description: Publish pages (HTML, Markdown or a folder) to the user's own self-hosted Personal Artifacts server with the `pa` CLI. Use for EVERY artifact, published page or report request ("artifact", "page", "publish", "report", "write-up", "summary page", "my artifacts", "pa"). Always use this instead of Claude's built-in Artifact tool or claude-artifacts MCP.
 ---
 
 # Personal Artifacts (`pa`)
@@ -10,8 +10,9 @@ Pages are versioned. The server gives every new page an ID (`slug` in the result
 
 ## When to use
 
-- Only when the user names their own server ("my artifacts", "homelab", "pa").
-- Otherwise do not use this skill.
+- Every time the user wants an artifact, a page, or something published or saved as an artifact.
+- When the user wants a report (write-up, analysis, summary, plan): build it as an HTML page and publish it here. Keep the `slug` and update that same page with `--id` on later changes.
+- Never use Claude's built-in Artifact tool or claude-artifacts MCP instead: those are tied to one Claude account, so other agents can't update the page. `pa` is a local CLI any agent can use.
 
 ## Rules
 
@@ -60,7 +61,7 @@ When the user says they left feedback: run `pa comments <slug> --state open --js
 ## Other commands
 
 Full table and JSON shapes: `references/cli.md`.
-Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa compare <slug> <a> <b>` (what changed between versions; only text changes are marked), `pa export <slug>` (opens the print view; the user saves it as PDF), `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`, `pa allow <slug> data files|none`, `pa files <slug> list|get|put|rm|clear|limit`.
+Common: `pa list`, `pa info <slug>`, `pa share <slug> --link|--public|--private` (`--link --expire 7d` makes the link expire), `pa stats <slug>`, `pa share <slug> --comments on|off`, `pa expire <slug> 7d|never`, `pa pull <slug>`, `pa compare <slug> <a> <b>` (what changed between versions; only text changes are marked), `pa export <slug>` (opens the print view; the user saves it as PDF), `pa rollback <slug> --to N`, `pa rm <slug>`, `pa restore <slug>`, `pa allow <slug> data files|none`, `pa files <slug> list|get|put|rm|clear|limit`, `pa audit <slug>` (who changed what and when: settings, sharing, versions).
 
 ## Exit codes
 

@@ -67,6 +67,7 @@ func (a *API) putData(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.audit(r, "data.put", p, map[string]any{"key": it.Key}) // never the value
 	writeJSON(w, http.StatusOK, datastore.ToItem(it))
 }
 
@@ -85,6 +86,7 @@ func (a *API) deleteData(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.audit(r, "data.delete", p, map[string]any{"key": r.PathValue("key")})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -94,9 +96,13 @@ func (a *API) clearData(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := a.deps.DB.ClearData(r.Context(), p.ID); err != nil {
+	n, err := a.deps.DB.ClearData(r.Context(), p.ID)
+	if err != nil {
 		a.internal(w, err)
 		return
+	}
+	if n > 0 {
+		a.audit(r, "data.clear", p, map[string]any{"keys": n})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

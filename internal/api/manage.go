@@ -76,6 +76,11 @@ func (a *API) patchPage(w http.ResponseWriter, r *http.Request) {
 			patch.ExpiresAt = &at
 		}
 	}
+	before, err := a.capture(r.Context(), p)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
 	if err := a.deps.DB.UpdatePage(r.Context(), p.ID, patch); err != nil {
 		a.internal(w, err)
 		return
@@ -86,6 +91,7 @@ func (a *API) patchPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	a.auditChange(r, "page.update", before, p.ID, nil)
 	a.respondPage(w, r, http.StatusOK, p.ID)
 }
 
@@ -127,6 +133,7 @@ func (a *API) rollback(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.audit(r, "page.rollback", p, map[string]any{"from": p.CurrentVersion, "to": *body.To, "version": v.Number})
 	a.deps.Broker.Emit(p.ID, v.Number)
 	labels, err := a.tokenLabels(ctx)
 	if err != nil {
@@ -188,12 +195,17 @@ func (a *API) share(w http.ResponseWriter, r *http.Request) {
 		patch.ViewerComments = body.ViewerComments
 	}
 	if changed || expireChanged || vcChanged {
+		before, err := a.capture(r.Context(), p)
+		if err != nil {
+			a.internal(w, err)
+			return
+		}
 		patch.UpdatedByToken = tokenID(r)
 		if err := a.deps.DB.UpdatePage(r.Context(), p.ID, patch); err != nil {
 			a.internal(w, err)
 			return
 		}
-		var err error
+		a.auditChange(r, "page.share", before, p.ID, nil)
 		if p, err = a.deps.DB.GetPageByID(r.Context(), p.ID); err != nil {
 			a.internal(w, err)
 			return
@@ -222,6 +234,7 @@ func (a *API) deletePage(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, err)
 			return
 		}
+		a.audit(r, "page.purge", db.Page{Slug: p.Slug}, map[string]any{"title": p.Title})
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -230,6 +243,7 @@ func (a *API) deletePage(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, err)
 			return
 		}
+		a.audit(r, "page.trash", p, map[string]any{"reason": db.TrashManual})
 	}
 	a.respondPage(w, r, http.StatusOK, p.ID)
 }
@@ -249,6 +263,7 @@ func (a *API) restore(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.audit(r, "page.restore", p, nil)
 	a.respondPage(w, r, http.StatusOK, p.ID)
 }
 
@@ -308,6 +323,7 @@ func (a *API) createToken(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.audit(r, "token.create", db.Page{}, map[string]any{"label": label})
 	writeJSON(w, http.StatusCreated, struct {
 		tokenOut
 		Token string `json:"token"`
@@ -330,6 +346,9 @@ func (a *API) revokeToken(w http.ResponseWriter, r *http.Request) {
 			if err := a.deps.DB.RevokeToken(r.Context(), t.Label); err != nil {
 				a.internal(w, err)
 				return
+			}
+			if t.RevokedAt == nil {
+				a.audit(r, "token.revoke", db.Page{}, map[string]any{"label": t.Label})
 			}
 			w.WriteHeader(http.StatusNoContent)
 			return

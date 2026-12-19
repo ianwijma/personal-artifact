@@ -207,6 +207,13 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 		warnings = []string{}
 	}
 
+	// Settings before the change, for the audit log (a new page starts private).
+	before, err := a.capture(ctx, base)
+	if err != nil {
+		a.internal(w, err)
+		return
+	}
+
 	// Idempotency: same manifest as the current version and no meta change.
 	if exists {
 		cur, err := a.deps.DB.GetVersion(ctx, page.ID, page.CurrentVersion)
@@ -246,6 +253,7 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 				}
+				a.auditChange(r, "page.publish", before, page.ID, nil)
 			}
 			a.writePublish(w, r, http.StatusOK, page.ID, false, warnings)
 			return
@@ -313,6 +321,11 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	action, ver := "page.create", any(newVer.Number)
+	if exists {
+		action, ver = "page.publish", map[string]any{"old": page.CurrentVersion, "new": newVer.Number}
+	}
+	a.auditChange(r, action, before, pageID, map[string]any{"version": ver})
 	a.deps.Broker.Emit(pageID, newVer.Number)
 	a.writePublish(w, r, http.StatusCreated, pageID, true, warnings)
 }

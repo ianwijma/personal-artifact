@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"html"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -258,6 +259,7 @@ func (a *Auth) LoginHandler() http.Handler {
 			return
 		}
 		http.SetCookie(w, a.sessionCookie(val, int(a.SessionTTL.Seconds())))
+		a.audit(r, "login", ip)
 		if isJSON {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -285,11 +287,25 @@ func (a *Auth) LoginPageHandler() http.Handler {
 func (a *Auth) LogoutHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie(a.SessionCookieName()); err == nil && c.Value != "" {
+			if _, err := a.DB.GetSession(r.Context(), hashCookie(c.Value)); err == nil {
+				a.audit(r, "logout", ClientIP(r, a.TrustedProxies))
+			}
 			_ = a.DB.DeleteSession(r.Context(), hashCookie(c.Value))
 		}
 		http.SetCookie(w, a.sessionCookie("", -1))
 		w.WriteHeader(http.StatusNoContent)
 	})
+}
+
+// audit records an owner login or logout with the client IP (D52). A failure
+// is logged and never fails the request.
+func (a *Auth) audit(r *http.Request, action, ip string) {
+	b, _ := json.Marshal(map[string]string{"ip": ip})
+	err := a.DB.InsertAudit(context.WithoutCancel(r.Context()), db.AuditEntry{
+		At: timeNow().Unix(), Actor: db.ActorWeb, Action: action, Details: string(b)})
+	if err != nil {
+		slog.Error("audit", "action", action, "err", err)
+	}
 }
 
 func (a *Auth) sessionCookie(val string, maxAge int) *http.Cookie {

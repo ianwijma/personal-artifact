@@ -368,6 +368,14 @@ func TestDetailsTrashRestore(t *testing.T) {
 	if _, body = e.get(c, "/"); !strings.Contains(body, "Alpha Report") {
 		t.Errorf("restored page not listed")
 	}
+	// History panel and the global audit log (D52).
+	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "History") || !strings.Contains(body, "page.restore") ||
+		!strings.Contains(body, "share_mode private→link") {
+		t.Errorf("history panel: %q", body)
+	}
+	if resp, body = e.get(c, "/audit"); resp.StatusCode != 200 || !strings.Contains(body, "page.trash") || !strings.Contains(body, "login") {
+		t.Errorf("audit page: %d %q", resp.StatusCode, body)
+	}
 }
 
 func TestSecretsPage(t *testing.T) {

@@ -51,6 +51,7 @@ client commands:
   allow <slug> [data] [files] | none   server features the page may use (off by default)
   secret list | set <name> --upstream URL (--header "Name: tmpl" | --query name)
                 [--rate N] --value-stdin | rm <name> | attach <name> <slug> | detach <name> <slug>
+  audit [<slug>] [--limit 50]  log of every change (settings, versions, sharing), newest first
   rm <slug>
   restore <slug>
   purge <slug>
@@ -141,7 +142,7 @@ func init() {
 		"stats": (*app).stats, "comments": (*app).comments,
 		"compare": (*app).compare, "export": (*app).export,
 		"data": (*app).data, "secret": (*app).secret,
-		"files": (*app).files, "allow": (*app).allow,
+		"files": (*app).files, "allow": (*app).allow, "audit": (*app).audit,
 	}
 }
 

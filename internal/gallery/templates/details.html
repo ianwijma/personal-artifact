@@ -49,7 +49,7 @@
 <section class="panel">
 <h2>Sharing</h2>
 <form data-api="{{$api}}/share" data-method="PUT">
-<select name="mode">
+<select name="mode" data-autosave data-autosave-skip="password">
 {{range $m := modes}}<option value="{{$m}}"{{if eq $m $p.ShareMode}} selected{{end}}>{{$m}}</option>{{end}}
 </select>
 <input type="password" name="password" data-skip-empty placeholder="password (password mode)" autocomplete="new-password">
@@ -152,6 +152,11 @@ to
 </table>
 <p class="clear"><button type="button" class="sm bad" data-api="{{$api}}/files" data-method="DELETE" data-confirm="Delete all stored files of {{$p.Slug}}?">Clear all</button></p>
 {{else}}<p>No files stored by the page.</p>{{end}}
+</section>
+
+<section class="panel">
+<h2>History</h2>
+{{if .History}}{{template "auditTable" .History}}{{else}}<p>No changes logged yet.</p>{{end}}
 </section>
 
 {{if not $p.TrashedAt}}

@@ -168,6 +168,16 @@ func (a *API) patchComment(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	if body.State != nil && *body.State != c.State {
+		action := "comment.reopen"
+		if *body.State == comments.StateResolved {
+			action = "comment.resolve"
+		}
+		a.auditComment(r, action, c)
+	}
+	if body.Body != nil && *body.Body != c.Body {
+		a.auditComment(r, "comment.edit", c)
+	}
 	c, err := a.deps.DB.GetComment(r.Context(), c.ID)
 	if err != nil {
 		a.internal(w, err)
@@ -186,5 +196,16 @@ func (a *API) deleteComment(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	a.auditComment(r, "comment.delete", c)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// auditComment records a comment change on the comment's page (id and author, not the text).
+func (a *API) auditComment(r *http.Request, action string, c db.Comment) {
+	p, err := a.deps.DB.GetPageByID(r.Context(), c.PageID)
+	if err != nil {
+		a.deps.Logger.Error("audit", "action", action, "err", err)
+		return
+	}
+	a.audit(r, action, p, map[string]any{"comment": c.ID, "author": c.AuthorLabel})
 }

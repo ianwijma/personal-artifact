@@ -41,6 +41,7 @@ Local error codes: `usage`, `unauthorized`, `unreachable`, `internal`, `invalid`
 | `pa files <slug> put <file> [--name n]` | store a local file | `{name, size, content_type, created_at, updated_at}` |
 | `pa files <slug> rm <name>` / `clear` | delete one stored file / every stored file | `{name, deleted:true}` / `{slug, cleared:true}` |
 | `pa files <slug> limit [--file-mb N\|default] [--page-mb N\|default]` | show or set the storage limits of the page (server defaults: 5 MB per file, 100 MB per page) | `{count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` |
+| `pa audit [<slug>] [--limit 50]` | log of every change, newest first: who (`web`, `token:<label>`, `system`), what (`page.share`, `page.publish`, ...) and old→new values. Use it to check when and by whom a setting changed. Never holds passwords or secret values | `{entries:[{id, at, actor, action, slug, details, summary}], next_before}` |
 | `pa secret list` | proxy secrets (metadata only, the value is never returned) | `{secrets:[{name, upstream_base, inject_kind, inject_name, inject_template, rate_per_min, pages, created_at, updated_at}]}` |
 | `pa secret set <name> --upstream URL --header "Name: tmpl"\|--query name [--rate N] --value-stdin` | create or update; `{{value}}` in the header template is replaced by the secret. Without `--value-stdin` on an existing secret the value is kept. The value is read from stdin only | secret metadata |
 | `pa secret rm <name>` | delete | `{name, deleted:true}` |

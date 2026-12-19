@@ -147,7 +147,51 @@ func (g *Gallery) details(w http.ResponseWriter, r *http.Request) {
 		g.fail(w, err)
 		return
 	}
-	g.render(w, http.StatusOK, "details", map[string]any{"Nav": "pages", "P": p, "Versions": vs.Versions, "Data": data.Items, "Files": files.Files})
+	hist, err := g.auditList(r, url.Values{"slug": {p.Slug}, "limit": {"50"}})
+	if err != nil {
+		g.fail(w, err)
+		return
+	}
+	g.render(w, http.StatusOK, "details", map[string]any{"Nav": "pages", "P": p, "Versions": vs.Versions, "Data": data.Items, "Files": files.Files, "History": hist.Entries})
+}
+
+// auditView is one audit log entry (D52).
+type auditView struct {
+	ID      int64  `json:"id"`
+	At      string `json:"at"`
+	Actor   string `json:"actor"`
+	Action  string `json:"action"`
+	Slug    string `json:"slug"`
+	Summary string `json:"summary"`
+}
+
+type auditPage struct {
+	Entries    []auditView `json:"entries"`
+	NextBefore *int64      `json:"next_before"`
+}
+
+func (g *Gallery) auditList(r *http.Request, f url.Values) (auditPage, error) {
+	var out auditPage
+	err := g.api(r, "/api/v1/audit?"+f.Encode(), &out)
+	return out, err
+}
+
+// audit handles GET /audit: every change, newest first, 100 per page.
+func (g *Gallery) audit(w http.ResponseWriter, r *http.Request) {
+	f := url.Values{"limit": {"100"}}
+	if v := r.URL.Query().Get("before"); v != "" {
+		f.Set("before", v)
+	}
+	res, err := g.auditList(r, f)
+	if err != nil {
+		g.fail(w, err)
+		return
+	}
+	next := ""
+	if res.NextBefore != nil {
+		next = "/audit?before=" + strconv.FormatInt(*res.NextBefore, 10)
+	}
+	g.render(w, http.StatusOK, "audit", map[string]any{"Nav": "audit", "Entries": res.Entries, "Next": next})
 }
 
 // secretView is the metadata of a proxy secret (never the value).

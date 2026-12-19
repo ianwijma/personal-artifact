@@ -130,6 +130,9 @@ func (e *env) publish(meta any, archive []byte) (int, map[string]any) {
 		if _, err := e.db.ExecContext(e.t.Context(), `UPDATE pages SET slug = ? WHERE slug = ?`, slug, got); err != nil {
 			e.t.Fatal(err)
 		}
+		if _, err := e.db.ExecContext(e.t.Context(), `UPDATE audit_log SET slug = ? WHERE slug = ?`, slug, got); err != nil {
+			e.t.Fatal(err)
+		}
 		m["slug"] = slug
 		if u, _ := m["url"].(string); u != "" {
 			m["url"] = strings.Replace(u, "/page/"+got, "/page/"+slug, 1)
