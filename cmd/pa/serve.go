@@ -76,7 +76,7 @@ func runServe(args []string) error {
 	}
 	apiSrv := api.New(api.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, Auth: authSvc, BlobMu: blobMu, Broker: broker, Diff: diffEngine})
 	cs := content.New(contentDeps)
-	gal := gallery.New(gallery.Deps{Auth: authSvc, API: apiSrv.Handler(), Logger: logger})
+	gal := gallery.New(gallery.Deps{Auth: authSvc, API: apiSrv.Handler(), Logger: logger, Version: version})
 	sw := sweeper.New(sweeper.Deps{Config: cfg, DB: database, Blob: store, Logger: logger, Now: now, BlobMu: blobMu})
 
 	if !cfg.PageSandbox {

@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/ianwijma/personal-artifact/internal/asset"
@@ -63,6 +64,25 @@ type Deps struct {
 	Auth   *auth.Auth
 	API    http.Handler // the /api/v1 handler; reads go through it in-process
 	Logger *slog.Logger
+	// Version is the running build ("0.2.0", or "dev"); shown in the sidebar.
+	Version string
+}
+
+// releaseVersion matches a released build: 0.2.0 or 0.2.0-rc.1.
+var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$`)
+
+// build is what the sidebar shows: the version, and for a released build the
+// link to its GitHub release.
+type build struct{ Label, URL string }
+
+func buildInfo(version string) build {
+	if version == "" {
+		version = "dev"
+	}
+	if !releaseVersion.MatchString(version) {
+		return build{Label: version}
+	}
+	return build{Label: "v" + version, URL: "https://github.com/ianwijma/personal-artifact/releases/tag/v" + version}
 }
 
 // Gallery renders the HTML routes.
@@ -76,8 +96,10 @@ func New(d Deps) *Gallery {
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
+	info := buildInfo(d.Version)
 	funcs := template.FuncMap{
-		"join": strings.Join,
+		"build": func() build { return info },
+		"join":  strings.Join,
 		"short": func(s string) string {
 			if len(s) >= 16 {
 				return strings.Replace(s[:16], "T", " ", 1)

@@ -57,7 +57,7 @@ func newEnv(t *testing.T) *env {
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	a := auth.New(d, cfg)
 	apiH := api.New(api.Deps{Config: cfg, DB: d, Blob: blob.NewMem(), Logger: logger, Auth: a}).Handler()
-	g := gallery.New(gallery.Deps{Auth: a, API: apiH, Logger: logger})
+	g := gallery.New(gallery.Deps{Auth: a, API: apiH, Logger: logger, Version: "0.2.0"})
 	ts := httptest.NewServer(server.New(server.Deps{
 		DB: d, Blob: blob.NewMem(), Logger: logger, API: apiH, Gallery: g.Handler(),
 		Login: a.LoginHandler(), LoginPage: g.LoginPage(), Logout: g.Logout(),
@@ -192,6 +192,10 @@ func TestListFiltersAndHeaders(t *testing.T) {
 	}
 	if strings.Contains(body, "<script>") || strings.Contains(body, "style=") {
 		t.Errorf("inline script or style in list page")
+	}
+	// The sidebar names the running version and links to its GitHub release.
+	if !strings.Contains(body, `href="https://github.com/ianwijma/personal-artifact/releases/tag/v0.2.0"`) || !strings.Contains(body, ">v0.2.0</a>") {
+		t.Errorf("version link missing in sidebar")
 	}
 
 	for _, want := range []string{
