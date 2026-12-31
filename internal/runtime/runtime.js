@@ -294,7 +294,7 @@
         if (n.nodeType !== 1) return true;
         if (n.nodeName === 'TEXTAREA' || n.type === 'range' || n.isContentEditable || n.scrollTop > 0) return false;
         var s = getComputedStyle(n), over = s.overscrollBehaviorY;
-        return /^(auto|manipulation|pan-y|pan-down)?$/.test(s.touchAction || '') && (!over || over === 'auto');
+        return /(^|\s)(auto|manipulation|pan-y|pan-up)(\s|$)/.test(s.touchAction || 'auto') && (!over || over === 'auto');
       });
     }
     var opt = { passive: true };
@@ -312,14 +312,22 @@
         if (dy <= dx || Date.now() - t0 > 400) { state = 0; return; } // sideways, up, or a long press
         state = 2;
       }
+      if (dx > Math.max(dy, 10)) { cancel(); return; } // turned into a sideways swipe
       y = Math.max(dy, 1);
       send(false);
     }, opt);
-    window.addEventListener('touchend', function () {
-      if (state === 2) send(true);
-      state = 0;
-    }, opt);
-    window.addEventListener('touchcancel', cancel, opt);
+    // Capture, so a page that stops the event cannot leave the pull hanging; decided after the
+    // page's own handlers ran (preventDefault = the gesture was the page's).
+    window.addEventListener('touchend', function (e) {
+      if (state !== 2) { state = 0; return; }
+      setTimeout(function () {
+        if (state !== 2) return;
+        if (e.defaultPrevented) { cancel(); return; }
+        send(true);
+        state = 0;
+      }, 0);
+    }, { passive: true, capture: true });
+    window.addEventListener('touchcancel', cancel, { passive: true, capture: true });
   });
 
   // --- Comments (M5): text anchors shared by review mode and the viewer UI ---

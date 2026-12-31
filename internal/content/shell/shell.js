@@ -737,6 +737,7 @@
     if (!appMove) strayed = true;
     appMove = false;
     if (mic) micStop(true);
+    pull(0, true); // the document that was being pulled is gone
   }
   function micStart(args) {
     if (mic) throw appErr('InvalidStateError', 'busy', 'a recording is already running');
@@ -822,7 +823,20 @@
     if (end && !armed) y = 0;
     pullEl.style.setProperty('--y', y / 2 + 'px');
     pullEl.style.setProperty('--a', y * 2 + 'deg');
-    if (end && armed) location.reload();
+    if (end && armed) pullReload();
+  }
+  // The page can fake a pull, so it must not be able to keep the app reloading: at most one
+  // full reload per 30 s. A pull before that reloads only the frame, which a page can always
+  // do by itself.
+  function pullReload() {
+    var key = 'pa-pull', now = Date.now(), full = false;
+    try {
+      full = !(Math.abs(now - Number(sessionStorage.getItem(key))) < 30000);
+      if (full) sessionStorage.setItem(key, String(now));
+    } catch (e) { full = false; }
+    if (full) { location.reload(); return; }
+    appMove = true;
+    frame.src = frame.getAttribute('src');
   }
 
   // ---- frame protocol ----

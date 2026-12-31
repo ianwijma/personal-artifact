@@ -137,6 +137,7 @@
         if (dy <= dx || Date.now() - t0 > 400) { state = 0; return; } // sideways, up, or a long press
         state = 2;
       }
+      if (dx > Math.max(dy, 10)) { cancel(); return; } // turned into a sideways swipe
       y = Math.min(Math.max(dy, 0), PULL * 1.3);
       draw();
     }, opt);
