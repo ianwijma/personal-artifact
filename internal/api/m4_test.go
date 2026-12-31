@@ -55,6 +55,19 @@ func TestStatsEndpointAndSort(t *testing.T) {
 	if code, _ = e.json("GET", "/api/v1/pages?sort=bogus", nil); code != 422 {
 		t.Errorf("bad sort: %d", code)
 	}
+
+	// a is the newest page, b has the newest update.
+	if _, err := e.db.ExecContext(t.Context(), `UPDATE pages SET
+		created_at = created_at + (slug = 'a') * 100, updated_at = updated_at + (slug = 'b') * 200`); err != nil {
+		t.Fatal(err)
+	}
+	for sort, first := range map[string]string{"": "b", "updated": "b", "created": "a"} {
+		_, m = e.json("GET", "/api/v1/pages?sort="+sort, nil)
+		ps, _ := m["pages"].([]any)
+		if len(ps) != 2 || ps[0].(map[string]any)["slug"] != first {
+			t.Errorf("sort=%q: want %s first: %v", sort, first, m["pages"])
+		}
+	}
 }
 
 func TestBrokerEventOnPublishAndRollback(t *testing.T) {

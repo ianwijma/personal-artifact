@@ -737,6 +737,7 @@
     if (!appMove) strayed = true;
     appMove = false;
     if (mic) micStop(true);
+    pull(0, true); // the document that was being pulled is gone
   }
   function micStart(args) {
     if (mic) throw appErr('InvalidStateError', 'busy', 'a recording is already running');
@@ -807,6 +808,37 @@
     });
   }
 
+  // ---- pull down to reload (D53) ----
+  // The page's runtime sees the finger and sends {type:'pa:pull', y, end}: y is how far it is
+  // pulled in px (0 = cancelled). Not while recording or with the comments panel open: a
+  // reload would lose the recording or the draft.
+  var PULL = 130; // same distance as the overview (app.js)
+  var pullEl = $('pull');
+  function pull(y, end) {
+    if (typeof y !== 'number' || !(y > 0) || mic || body.classList.contains('with-panel')) { y = 0; end = true; }
+    y = Math.min(y, PULL * 1.3);
+    var armed = y >= PULL;
+    pullEl.classList.toggle('armed', armed);
+    pullEl.classList.toggle('on', !end || armed);
+    if (end && !armed) y = 0;
+    pullEl.style.setProperty('--y', y / 2 + 'px');
+    pullEl.style.setProperty('--a', y * 2 + 'deg');
+    if (end && armed) pullReload();
+  }
+  // The page can fake a pull, so it must not be able to keep the app reloading: at most one
+  // full reload per 30 s. A pull before that reloads only the frame, which a page can always
+  // do by itself.
+  function pullReload() {
+    var key = 'pa-pull', now = Date.now(), full = false;
+    try {
+      full = !(Math.abs(now - Number(sessionStorage.getItem(key))) < 30000);
+      if (full) sessionStorage.setItem(key, String(now));
+    } catch (e) { full = false; }
+    if (full) { location.reload(); return; }
+    appMove = true;
+    frame.src = frame.getAttribute('src');
+  }
+
   // ---- frame protocol ----
   window.addEventListener('message', function (e) {
     if (e.source !== frame.contentWindow || !e.data) return;
@@ -818,6 +850,8 @@
       frameMoved();
     } else if (d.type === 'pa:reload') {
       appMove = true;
+    } else if (d.type === 'pa:pull') {
+      pull(d.y, d.end === true);
     } else if (d.type === 'pa:navigate') {
       var u;
       try { u = new URL(String(d.href), location.origin); } catch (err) { return; }
@@ -868,6 +902,7 @@
   }
   on('act-comments', function () { setMenu(false); openPanel(); });
   on('comments-close', function () { openPanel(false); });
+  on('act-reload', function () { location.reload(); });
   on('act-embed', function () { copy(embedURL); });
   on('act-ver', function () { var v = $('act-versions'); if (v) v.click(); });
   // Overflow menu items run the (hidden on phones) bar action of the same name.

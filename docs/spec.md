@@ -563,7 +563,7 @@ View counts:
 - Uniques: sha256(daily random salt + client IP + user agent), kept in memory per page per day; salt never stored, so uniques are approximate across restarts (documented).
 - Counters flushed to `page_views_daily` and `pages.views_total` every 60 s and on shutdown. Same path updates `last_viewed_at`.
 - Sweeper deletes daily rows older than 400 days.
-- `Page` gains `views_30d, views_total, last_viewed_at`. Gallery list: views column, sort by views or last viewed. `pa stats`.
+- `Page` gains `views_30d, views_total, last_viewed_at`. Gallery list: views column, sort by updated (default), created (D54), views or last viewed. `pa stats`.
 
 Expiring share link:
 - `share_expires_at` applies to `link` mode only; set with `expire` on the share API; switching mode clears it; `rotate` keeps it unless a new one is given.

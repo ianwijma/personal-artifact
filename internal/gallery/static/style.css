@@ -67,6 +67,12 @@ label input:not([type=checkbox]), label select { display: block; width: 100%; ma
 #msg.err { color: var(--bad); background: #ff8a8a14; border-color: #ff8a8a40; }
 #msg.ok { color: #7ee2a8; background: #7ee2a814; border-color: #7ee2a840; }
 
+/* Pull down to reload (home screen app, app.js). Same look as the page view (shell.css). */
+.pull { position: fixed; left: 50%; top: env(safe-area-inset-top, 0px); z-index: 10; width: 40px; height: 40px; margin: -48px 0 0 -20px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); color: var(--mut); box-shadow: 0 0 0 1px #000, 0 4px 14px #0008; transform: translateY(var(--y, 0)) rotate(var(--a, 0deg)); pointer-events: none; }
+.pull:not(.on) { transition: transform .2s; }
+.pull.armed { color: var(--acc); }
+.pull svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
 /* Pages overview */
 .filters { display: flex; gap: 10px; margin-bottom: 28px; flex-wrap: wrap; align-items: center; }
 .filters input[type=search] { flex: 1; min-width: 240px; }
@@ -79,6 +85,7 @@ label input:not([type=checkbox]), label select { display: block; width: 100%; ma
 /* Preview (D37): a 1280x800 frame scaled to the 340px card (340/1280), never interactive. */
 .thumb { width: 100%; aspect-ratio: 16 / 10; position: relative; overflow: hidden; border-bottom: 1px solid var(--line); background: #fff; }
 .thumb iframe { position: absolute; top: 0; left: 0; width: 1280px; height: 800px; border: 0; transform: scale(.265625); transform-origin: 0 0; pointer-events: none; background: #fff; }
+.thumb .open { position: absolute; inset: 0; } /* covers the frame: a click on the preview opens the page */
 .card .body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
 .card h3 a:hover { color: var(--acc); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--mut); font-size: 12.5px; }

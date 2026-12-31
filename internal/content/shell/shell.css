@@ -52,6 +52,18 @@ button.ver { background: none; line-height: inherit; cursor: pointer; position: 
 #frame { flex: 1; min-width: 0; height: 100%; border: 0; background: #fff; display: block; }
 body.full #stage { position: fixed; inset: 0; padding-top: var(--sat); }
 
+/* pull down to reload: slides out from under the bar (shell.js sets --y and --a) */
+html, body { overscroll-behavior: none; } /* no second, native pull to refresh */
+.pull {
+  position: absolute; left: 50%; top: 0; z-index: 4; width: 40px; height: 40px; margin: -48px 0 0 -20px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--bg); color: var(--mut); box-shadow: 0 0 0 1px #000, 0 4px 14px rgba(0,0,0,.5);
+  transform: translateY(var(--y, 0)) rotate(var(--a, 0deg)); pointer-events: none;
+}
+body.full .pull { top: var(--sat); }
+.pull:not(.on) { transition: transform .2s, visibility .2s; visibility: hidden; }
+.pull.armed { color: var(--acc); }
+.pull svg.i { width: 20px; height: 20px; stroke-width: 2; }
+
 /* full page menu */
 .rb {
   position: fixed; right: 12px; top: 6px; z-index: 20; width: 32px; height: 32px; border-radius: 50%;

@@ -345,6 +345,12 @@ func TestDetailsTrashRestore(t *testing.T) {
 	if _, body = e.get(c, "/?sort=views"); !strings.Contains(body, `class="card"`) || !strings.Contains(body, "views (") {
 		t.Errorf("card with views missing: %q", body)
 	}
+	if !strings.Contains(body, `<a class="open" href="/page/alpha-page"`) || !strings.Contains(body, "Updated 2") {
+		t.Errorf("preview link or updated date missing: %q", body)
+	}
+	if _, body = e.get(c, "/?sort=created"); !strings.Contains(body, `<option value="created" selected>`) || !strings.Contains(body, "Created 2") {
+		t.Errorf("sort by created: %q", body)
+	}
 
 	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "No data stored") {
 		t.Errorf("data panel missing")
