@@ -13,7 +13,7 @@ import (
 	"github.com/ianwijma/personal-artifact/internal/runtime"
 )
 
-//go:embed shell/shell.html shell/shell.js shell/shell.css shell/icon.svg
+//go:embed shell/shell.html shell/shell.js shell/shell.css shell/icon.svg shell/touchicon.png
 var shellFS embed.FS
 
 // Shell asset paths (served like the print assets). The names carry a hash of
@@ -22,6 +22,8 @@ var (
 	ShellJSPath   = "/_pa/assets/" + asset.Name("shell.js", shellAsset("shell.js"))
 	ShellCSSPath  = "/_pa/assets/" + asset.Name("shell.css", shellAsset("shell.css"))
 	ShellIconPath = "/_pa/assets/" + asset.Name("icon.svg", shellAsset("icon.svg"))
+	// ShellTouchIconPath is the iOS home screen icon: iOS takes no SVG there.
+	ShellTouchIconPath = "/_pa/assets/" + asset.Name("touchicon.png", shellAsset("touchicon.png"))
 )
 
 func shellAsset(name string) []byte {
@@ -54,6 +56,7 @@ type shellData struct {
 	Sandbox      string
 	JS, CSS      string
 	Icon         string
+	TouchIcon    string
 }
 
 func parseShellTemplate() *template.Template {
@@ -146,7 +149,7 @@ func (s *Server) serveShell(w http.ResponseWriter, r *http.Request) {
 		Owner:        owner,
 		Comments:     owner || p.ViewerComments,
 		OpenComments: q.Get("comments") == "1",
-		JS:           ShellJSPath, CSS: ShellCSSPath, Icon: ShellIconPath,
+		JS:           ShellJSPath, CSS: ShellCSSPath, Icon: ShellIconPath, TouchIcon: ShellTouchIconPath,
 	}
 	d.FramedURL, d.FullURL = "/page/"+tail, "/full/"+tail
 	if d.Title == "" {

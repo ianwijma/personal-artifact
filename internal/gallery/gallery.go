@@ -25,9 +25,10 @@ var assets embed.FS
 
 // staticFiles are the files of static/ and their content types.
 var staticFiles = map[string]string{
-	"style.css": "text/css; charset=utf-8",
-	"app.js":    "text/javascript; charset=utf-8",
-	"icon.svg":  "image/svg+xml",
+	"style.css":     "text/css; charset=utf-8",
+	"app.js":        "text/javascript; charset=utf-8",
+	"icon.svg":      "image/svg+xml",
+	"touchicon.png": "image/png", // iOS home screen: it takes no SVG
 }
 
 // staticURLs maps a file of static/ to its URL, which carries a hash of the
