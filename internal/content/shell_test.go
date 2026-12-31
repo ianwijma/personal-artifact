@@ -77,6 +77,21 @@ func TestShellMobile(t *testing.T) {
 	}
 }
 
+// The iOS home screen takes a PNG only, linked as apple-touch-icon.
+func TestShellTouchIcon(t *testing.T) {
+	e := newEnv(t, nil)
+	e.seed("x", db.SharePublic, map[string]string{"index.html": "x"})
+	for _, p := range []string{"/page/x", "/full/x"} {
+		if b := e.get(p).Body.String(); !strings.Contains(b, `<link rel="apple-touch-icon" href="`+ShellTouchIconPath+`">`) {
+			t.Errorf("%s: no touch icon link", p)
+		}
+	}
+	rec := e.get(ShellTouchIconPath)
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "image/png" || !strings.HasPrefix(rec.Body.String(), "\x89PNG") {
+		t.Errorf("touch icon: %d %v", rec.Code, rec.Header())
+	}
+}
+
 func TestShellFrameAndHeaders(t *testing.T) {
 	e := newEnv(t, nil)
 	p := e.seed("x", db.SharePublic, map[string]string{"index.html": "x", "about.html": "a"})

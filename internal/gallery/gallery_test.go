@@ -238,8 +238,11 @@ func TestStaticHashed(t *testing.T) {
 	linked := regexp.MustCompile(`(?:href|src)="(/static/[^"]*)"`)
 	for name, body := range map[string]string{"login": login, "list": list} {
 		found := linked.FindAllStringSubmatch(body, -1)
-		if len(found) != 4 { // icon, stylesheet, script, logo
-			t.Errorf("%s: %d static links, want 4", name, len(found))
+		if len(found) != 5 { // icon, touch icon, stylesheet, script, logo
+			t.Errorf("%s: %d static links, want 5", name, len(found))
+		}
+		if !strings.Contains(body, `<link rel="apple-touch-icon" href="/static/touchicon-`) {
+			t.Errorf("%s: no iOS home screen icon", name)
 		}
 		for _, m := range found {
 			if !hashed.MatchString(m[1]) {

@@ -136,6 +136,7 @@ func New(d Deps) *Server {
 	s.mux.Handle(ShellJSPath, asset.Handler("text/javascript; charset=utf-8", shellAsset("shell.js")))
 	s.mux.Handle(ShellCSSPath, asset.Handler("text/css; charset=utf-8", shellAsset("shell.css")))
 	s.mux.Handle(ShellIconPath, asset.Handler("image/svg+xml", shellAsset("icon.svg")))
+	s.mux.Handle(ShellTouchIconPath, asset.Handler("image/png", shellAsset("touchicon.png")))
 	s.shell = parseShellTemplate()
 	s.mux.HandleFunc("/embed/", s.servePage)
 	s.mux.HandleFunc("/page/", s.serveShell)
