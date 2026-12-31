@@ -275,6 +275,53 @@
     window.parent.postMessage({ type: 'pa:version', version: rt.version }, rt.origin);
   });
 
+  // Pull down to reload (D53): a home screen app has no browser reload. Only this document
+  // sees the finger, so it reports the pull and the app shell draws it and reloads.
+  // Left alone: anything that scrolls up first, text areas, sliders, long presses, and pages that
+  // use the gesture themselves (preventDefault, touch-action, overscroll-behavior).
+  rt.features.push(function () {
+    if (printing || window.parent === window) return;
+    var x0 = 0, y0 = 0, t0 = 0, y = 0, state = 0; // 0 = no pull, 1 = finger down, 2 = pulling
+    function send(end) { window.parent.postMessage({ type: 'pa:pull', y: y, end: end }, rt.origin); }
+    function cancel() {
+      if (state === 2) { y = 0; send(true); }
+      state = 0;
+    }
+    function free(e) {
+      if (e.touches.length !== 1 || (window.visualViewport && window.visualViewport.scale > 1.01)) return false;
+      if (window.scrollY > 0) return false;
+      return e.composedPath().every(function (n) {
+        if (n.nodeType !== 1) return true;
+        if (n.nodeName === 'TEXTAREA' || n.type === 'range' || n.isContentEditable || n.scrollTop > 0) return false;
+        var s = getComputedStyle(n), over = s.overscrollBehaviorY;
+        return /^(auto|manipulation|pan-y|pan-down)?$/.test(s.touchAction || '') && (!over || over === 'auto');
+      });
+    }
+    var opt = { passive: true };
+    window.addEventListener('touchstart', function (e) {
+      cancel();
+      if (e.defaultPrevented || !free(e)) return;
+      x0 = e.touches[0].screenX; y0 = e.touches[0].screenY; t0 = Date.now(); state = 1;
+    }, opt);
+    window.addEventListener('touchmove', function (e) {
+      if (!state) return;
+      if (e.defaultPrevented || e.touches.length !== 1 || window.scrollY > 0) { cancel(); return; }
+      var dx = Math.abs(e.touches[0].screenX - x0), dy = e.touches[0].screenY - y0;
+      if (state === 1) {
+        if (Math.max(dx, Math.abs(dy)) < 10) return;
+        if (dy <= dx || Date.now() - t0 > 400) { state = 0; return; } // sideways, up, or a long press
+        state = 2;
+      }
+      y = Math.max(dy, 1);
+      send(false);
+    }, opt);
+    window.addEventListener('touchend', function () {
+      if (state === 2) send(true);
+      state = 0;
+    }, opt);
+    window.addEventListener('touchcancel', cancel, opt);
+  });
+
   // --- Comments (M5): text anchors shared by review mode and the viewer UI ---
   var SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEXTAREA: 1, TEMPLATE: 1 };
 

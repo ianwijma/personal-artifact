@@ -21,6 +21,7 @@ type pageView struct {
 	TrashReason   string   `json:"trash_reason"`
 	Tags          []string `json:"tags"`
 	Account       string   `json:"account"`
+	CreatedAt     string   `json:"created_at"`
 	UpdatedAt     string   `json:"updated_at"`
 	VersionsCount *int     `json:"versions_count"`
 
@@ -88,7 +89,7 @@ func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
 			f.Set(k, v)
 		}
 	}
-	if v := q.Get("sort"); v == "views" || v == "viewed" {
+	if v := q.Get("sort"); v == "created" || v == "views" || v == "viewed" {
 		f.Set("sort", v)
 	}
 	if v := q.Get("cursor"); v != "" {

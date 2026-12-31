@@ -101,4 +101,48 @@
     call(b, b.getAttribute('data-method') || 'POST', b.getAttribute('data-api'),
       body ? JSON.parse(body) : undefined, null);
   });
+
+  // Pull down to reload (D53). Only as an iPhone/iPad home screen app: browsers and
+  // Android have their own.
+  if (window.navigator.standalone === true) (function () {
+    var PULL = 130; // finger distance in px; same as the page view (shell.js)
+    var ns = 'http://www.w3.org/2000/svg';
+    var el = document.createElement('div'), svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+    el.className = 'pull';
+    el.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    path.setAttribute('d', 'M19 12a7 7 0 1 1-2-4.9L19 9M19 4v5h-5');
+    svg.appendChild(path); el.appendChild(svg); document.body.appendChild(el);
+
+    var x0 = 0, y0 = 0, t0 = 0, y = 0, state = 0; // 0 = no pull, 1 = finger down, 2 = pulling
+    function draw() {
+      el.classList.toggle('on', y > 0);
+      el.classList.toggle('armed', y >= PULL);
+      el.style.setProperty('--y', y / 2 + 'px');
+      el.style.setProperty('--a', y * 2 + 'deg');
+    }
+    function cancel() { state = 0; y = 0; draw(); }
+    var opt = { passive: true };
+    document.addEventListener('touchstart', function (e) {
+      cancel();
+      if (e.touches.length !== 1 || window.scrollY > 0) return;
+      x0 = e.touches[0].screenX; y0 = e.touches[0].screenY; t0 = Date.now(); state = 1;
+    }, opt);
+    document.addEventListener('touchmove', function (e) {
+      if (!state) return;
+      if (e.touches.length !== 1 || window.scrollY > 0) { cancel(); return; }
+      var dx = Math.abs(e.touches[0].screenX - x0), dy = e.touches[0].screenY - y0;
+      if (state === 1) {
+        if (Math.max(dx, Math.abs(dy)) < 10) return;
+        if (dy <= dx || Date.now() - t0 > 400) { state = 0; return; } // sideways, up, or a long press
+        state = 2;
+      }
+      y = Math.min(Math.max(dy, 0), PULL * 1.3);
+      draw();
+    }, opt);
+    document.addEventListener('touchend', function () {
+      if (state === 2 && y >= PULL) { state = 0; window.location.reload(); } else cancel();
+    }, opt);
+    document.addEventListener('touchcancel', cancel, opt);
+  })();
 })();
