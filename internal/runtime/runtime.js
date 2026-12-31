@@ -303,9 +303,14 @@
       if (e.defaultPrevented || !free(e)) return;
       x0 = e.touches[0].screenX; y0 = e.touches[0].screenY; t0 = Date.now(); state = 1;
     }, opt);
+    // Moves and the end in capture, so a page that stops these events cannot leave the pull
+    // hanging or at an old distance. preventDefault (the gesture is the page's) is only known
+    // after the page's own handlers ran.
+    var capture = { passive: true, capture: true };
     window.addEventListener('touchmove', function (e) {
       if (!state) return;
-      if (e.defaultPrevented || e.touches.length !== 1 || window.scrollY > 0) { cancel(); return; }
+      if (e.touches.length !== 1 || window.scrollY > 0) { cancel(); return; }
+      setTimeout(function () { if (e.defaultPrevented) cancel(); }, 0);
       var dx = Math.abs(e.touches[0].screenX - x0), dy = e.touches[0].screenY - y0;
       if (state === 1) {
         if (Math.max(dx, Math.abs(dy)) < 10) return;
@@ -315,9 +320,7 @@
       if (dx > Math.max(dy, 10)) { cancel(); return; } // turned into a sideways swipe
       y = Math.max(dy, 1);
       send(false);
-    }, opt);
-    // Capture, so a page that stops the event cannot leave the pull hanging; decided after the
-    // page's own handlers ran (preventDefault = the gesture was the page's).
+    }, capture);
     window.addEventListener('touchend', function (e) {
       if (state !== 2) { state = 0; return; }
       setTimeout(function () {
@@ -326,8 +329,8 @@
         send(true);
         state = 0;
       }, 0);
-    }, { passive: true, capture: true });
-    window.addEventListener('touchcancel', cancel, { passive: true, capture: true });
+    }, capture);
+    window.addEventListener('touchcancel', cancel, capture);
   });
 
   // --- Comments (M5): text anchors shared by review mode and the viewer UI ---
