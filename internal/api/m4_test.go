@@ -1,10 +1,12 @@
 package api
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ianwijma/personal-artifact/internal/db"
+	"github.com/ianwijma/personal-artifact/internal/stats"
 )
 
 func TestStatsEndpointAndSort(t *testing.T) {
@@ -66,6 +68,60 @@ func TestStatsEndpointAndSort(t *testing.T) {
 		ps, _ := m["pages"].([]any)
 		if len(ps) != 2 || ps[0].(map[string]any)["slug"] != first {
 			t.Errorf("sort=%q: want %s first: %v", sort, first, m["pages"])
+		}
+	}
+}
+
+func TestSortBySizeTitleExpiry(t *testing.T) {
+	e := newEnv(t)
+	pub := func(slug, title, body string) {
+		t.Helper()
+		if code, m := e.publish(map[string]any{"slug": slug, "title": title}, targz(t, map[string]string{"index.html": body})); code != 201 {
+			t.Fatalf("publish %s: %d %v", slug, code, m)
+		}
+	}
+	pad := func(c string, n int) string { return helloHTML + "<!--" + strings.Repeat(c, n) + "-->" }
+	// Current version: big > stored > many. All versions: many > big > stored.
+	// With the stored file: stored > many > big.
+	pub("many", "beta", pad("x", 5000))
+	pub("many", "beta", pad("y", 10))
+	pub("big", "Gamma", pad("z", 3000))
+	pub("stored", "Alpha", pad("s", 100))
+
+	day := stats.Day(time.Now())
+	for _, q := range []string{
+		`INSERT INTO page_files (page_id, name, blob_sha256, size, content_type, created_at, updated_at)
+			SELECT id, 'f', 'x', 90000, 'text/plain', 1, 1 FROM pages WHERE slug = 'stored'`,
+		// stored: most views ever, none of them recent.
+		`UPDATE pages SET views_total = CASE slug WHEN 'stored' THEN 50 WHEN 'big' THEN 2 ELSE 1 END`,
+		`INSERT INTO page_views_daily (page_id, day, views) SELECT id, '2020-01-01', 50 FROM pages WHERE slug = 'stored'`,
+		`INSERT INTO page_views_daily (page_id, day, views) SELECT id, '` + day + `', 1 + (slug = 'big') FROM pages WHERE slug != 'stored'`,
+		`UPDATE pages SET expires_at = CASE slug WHEN 'big' THEN 4000000000 WHEN 'many' THEN 4000000001 END`,
+	} {
+		if _, err := e.db.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for sort, want := range map[string]string{
+		"size":    "big stored many",
+		"disk":    "stored many big",
+		"title":   "stored many big",
+		"views30": "big many stored",
+		"expires": "big many stored",
+	} {
+		// One page per request, so the order also holds across the cursor.
+		var got []string
+		for cursor := "0"; cursor != ""; {
+			code, m := e.json("GET", "/api/v1/pages?limit=1&sort="+sort+"&cursor="+cursor, nil)
+			ps, _ := m["pages"].([]any)
+			if code != 200 || len(ps) != 1 {
+				t.Fatalf("sort=%s: %d %v", sort, code, m)
+			}
+			got = append(got, ps[0].(map[string]any)["slug"].(string))
+			cursor, _ = m["next_cursor"].(string)
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("sort=%s: got %s, want %s", sort, s, want)
 		}
 	}
 }

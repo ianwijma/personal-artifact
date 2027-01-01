@@ -8,11 +8,8 @@
 {{$a := .Account}}{{range .Accounts}}<option value="{{.}}"{{if eq . $a}} selected{{end}}>{{.}}</option>{{end}}
 </select>
 <select name="sort" aria-label="Sort">
-<option value="">Sort: updated</option>
-<option value="created"{{if eq .Sort "created"}} selected{{end}}>Sort: created</option>
-<option value="views"{{if eq .Sort "views"}} selected{{end}}>Sort: views</option>
-<option value="viewed"{{if eq .Sort "viewed"}} selected{{end}}>Sort: last viewed</option>
-</select>
+{{range .Sorts}}<option value="{{.Key}}"{{if eq .Key $.Sort}} selected{{end}}>Sort: {{.Label}}</option>
+{{end}}</select>
 <button type="submit" class="p">Filter</button>
 <a class="reset" href="/">Reset</a>
 </form>
@@ -23,7 +20,7 @@
 <div class="thumb"><iframe sandbox src="/embed/{{path .Slug}}/?_pa=preview" loading="lazy" tabindex="-1" aria-hidden="true" title=""></iframe><a class="open" href="/page/{{path .Slug}}" tabindex="-1" aria-hidden="true"></a></div>
 <div class="body">
 <h3><a href="/page/{{path .Slug}}">{{.Title}}</a></h3>
-<div class="meta"><span><b>{{.ViewsTotal}}</b> views ({{.Views30d}} in 30d)</span><span>{{if eq $.Sort "created"}}Created {{short .CreatedAt}}{{else}}Updated {{short .UpdatedAt}}{{end}}</span><span>v{{.Version}}</span><span class="share">{{.ShareMode}}</span></div>
+<div class="meta"><span><b>{{.ViewsTotal}}</b> views ({{.Views30d}} in 30d)</span><span>{{if eq $.Sort "created"}}Created {{short .CreatedAt}}{{else if eq $.Sort "expires"}}{{if .ExpiresAt}}Expires {{short (deref .ExpiresAt)}}{{else}}Never expires{{end}}{{else if eq $.Sort "disk"}}<b>{{size .DiskBytes}}</b> on disk{{else if eq $.Sort "size"}}<b>{{size .SizeBytes}}</b> page{{else}}Updated {{short .UpdatedAt}}{{end}}</span><span>v{{.Version}}</span><span class="share">{{.ShareMode}}</span></div>
 <div class="meta small"><code>{{.Slug}}</code><span>{{.Account}}</span><span>Viewed {{if .LastViewedAt}}{{short (deref .LastViewedAt)}}{{else}}never{{end}}</span><span>{{size .SizeBytes}}{{if gt .Version 1}} ({{size .VersionsBytes}} all versions){{end}}{{if .Files.Count}} + {{size .Files.Bytes}} stored{{end}}</span></div>
 <div class="tags">{{range .Tags}}<a class="tag" href="/?tag={{.}}">{{.}}</a>{{end}}</div>
 <div class="acts"><a class="btn p" href="/page/{{path .Slug}}">Open page</a><a class="btn" href="/details/{{path .Slug}}">Settings</a></div>

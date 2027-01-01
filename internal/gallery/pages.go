@@ -81,6 +81,22 @@ func (g *Gallery) tokenList(r *http.Request) ([]tokenView, error) {
 	return out.Tokens, err
 }
 
+// DiskBytes is everything the page keeps on disk: all versions plus stored files.
+func (p pageView) DiskBytes() int64 { return p.VersionsBytes + p.Files.Bytes }
+
+// listSorts are the sort choices of the overview; the key is the API's sort value.
+var listSorts = []struct{ Key, Label string }{
+	{"", "updated"},
+	{"created", "created"},
+	{"viewed", "last viewed"},
+	{"views", "views"},
+	{"views30", "views in 30 days"},
+	{"size", "page size"},
+	{"disk", "total disk size"},
+	{"title", "title A-Z"},
+	{"expires", "expires soonest"},
+}
+
 // list handles GET /: active pages with q, tag and account filters.
 func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -90,8 +106,10 @@ func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
 			f.Set(k, v)
 		}
 	}
-	if v := q.Get("sort"); v == "created" || v == "views" || v == "viewed" {
-		f.Set("sort", v)
+	for _, s := range listSorts {
+		if s.Key != "" && s.Key == q.Get("sort") {
+			f.Set("sort", s.Key)
+		}
 	}
 	if v := q.Get("cursor"); v != "" {
 		f.Set("cursor", v)
@@ -115,7 +133,7 @@ func (g *Gallery) list(w http.ResponseWriter, r *http.Request) {
 	}
 	g.render(w, http.StatusOK, "list", map[string]any{
 		"Nav": "pages", "Pages": res.Pages, "Accounts": accounts,
-		"Q": f.Get("q"), "Tag": f.Get("tag"), "Account": f.Get("account"), "Sort": f.Get("sort"),
+		"Q": f.Get("q"), "Tag": f.Get("tag"), "Account": f.Get("account"), "Sort": f.Get("sort"), "Sorts": listSorts,
 		"Next": nextURL("/", f, res.NextCursor),
 	})
 }
