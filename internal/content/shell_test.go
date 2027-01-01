@@ -77,6 +77,25 @@ func TestShellMobile(t *testing.T) {
 	}
 }
 
+// D55: the logo on the left of the framed bar opens the overview, for the owner only.
+// The overflow menu keeps its own Overview item.
+func TestShellLogoLink(t *testing.T) {
+	e := newEnv(t, nil)
+	e.seed("x", db.SharePublic, map[string]string{"index.html": "x"})
+	logo := `<img class="logo" src="` + ShellIconPath + `"`
+	owner := e.get("/page/x", e.owner).Body.String()
+	if !strings.Contains(owner, `id="act-overview" href="/" aria-label="Personal Artifacts, overview" title="Overview">`+logo) ||
+		!strings.Contains(owner, `<span>Personal Artifacts</span></a>`) {
+		t.Errorf("owner framed shell lacks the logo link")
+	}
+	if !strings.Contains(owner, `role="menuitem" href="/"`) {
+		t.Errorf("overflow menu lacks Overview")
+	}
+	if strings.Contains(e.get("/page/x").Body.String(), logo) {
+		t.Errorf("viewer got the logo link")
+	}
+}
+
 // The iOS home screen takes a PNG only, linked as apple-touch-icon.
 func TestShellTouchIcon(t *testing.T) {
 	e := newEnv(t, nil)

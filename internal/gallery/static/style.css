@@ -34,7 +34,7 @@ p { margin: 0 0 12px; }
 /* Layout: sidebar + main */
 body.app { display: flex; min-height: 100vh; }
 aside { width: 240px; flex: none; background: var(--bg); border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; padding: 0 10px 22px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; margin: 0 10px 22px; align-self: flex-start; }
 aside nav { display: flex; flex-direction: column; gap: 4px; }
 aside nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 11px; color: var(--mut); font-weight: 500; }
 aside nav a svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -210,7 +210,7 @@ body.login .note { text-align: center; font-size: 12px; margin: 18px 0 0; }
 @media (max-width: 900px) {
   body.app { flex-direction: column; }
   aside { position: static; width: auto; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 14px; }
-  .brand { padding-bottom: 10px; }
+  .brand { margin-bottom: 10px; }
   aside nav { flex-direction: row; flex-wrap: wrap; }
   aside .foot { margin-top: 10px; padding-top: 10px; }
   main { padding: 24px 18px 40px; }
