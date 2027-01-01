@@ -165,7 +165,7 @@ Publish `meta`: `{id?, title?, tags?[], expire?: "7d"|"<RFC3339>"|"never", share
 - Page in trash: `409 slug_trashed`.
 - Archive limits: `PA_MAX_UPLOAD_MB` (413 `too_large`), `PA_MAX_FILES` (422), path rules (422 `invalid_archive`).
 
-Publish result / `Page` core fields: `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at, size_bytes, allow, files` (`size_bytes` = current version; `files` = `{count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}`, D46). `url` = `PA_PUBLIC_URL/page/<slug>` (no trailing slash; compare url `.../page/<slug>@a~b`).
+Publish result / `Page` core fields: `slug, url, version, created, kind, title, share_mode, secret_url?, expires_at, trashed_at, tags, account, updated_at, size_bytes, versions_bytes, allow, files` (`size_bytes` = current version; `versions_bytes` = all versions, identical files counted once, D56; `files` = `{count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}`, D46). `url` = `PA_PUBLIC_URL/page/<slug>` (no trailing slash; compare url `.../page/<slug>@a~b`).
 
 Error code to HTTP: `unauthorized` 401, `forbidden` 403, `not_found` 404, `slug_trashed`/`conflict` 409, `too_large` 413, `invalid_*` 422, `rate_limited` 429, `internal` 500.
 
@@ -767,4 +767,4 @@ Binary files a page stores at run time (a recording, an upload). One store per p
 - Storage: content-addressed blobs like page files; table `page_files`; blob GC counts them as references; purging the page removes them.
 - Owner: API (section 4), `pa files` (list, get, put, rm, clear, limit). Downloads are always attachments (`Content-Disposition: attachment`, `CSP: sandbox`, nosniff): the content came from page code, so it is never rendered on the app origin.
 - File explorer (shell, owner): "Page files" (files of the shown version: path, size, entry mark, link to open) and "Stored by the page" (name, size, date, download, audio player for audio, Delete), with usage against the page limit and a link to the settings page.
-- Settings page: size of the page and of the stored files, panel "Server storage" (switches Data store and File storage, limits with "default"), table of stored files. Overview cards show the page size.
+- Settings page: size of the page and of the stored files, panel "Server storage" (switches Data store and File storage, limits with "default"), table of stored files. Overview cards show the page size. Both also show the total size of all versions (D56).

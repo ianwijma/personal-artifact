@@ -67,7 +67,7 @@ func (a *app) done(m map[string]any, show func()) error {
 
 func (a *app) showPage(m map[string]any) func() {
 	return func() {
-		a.kv(m, "slug", "url", "secret_url", "title", "share_mode", "version", "tags", "expires_at", "trashed_at", "account", "size_bytes", "allow")
+		a.kv(m, "slug", "url", "secret_url", "title", "share_mode", "version", "tags", "expires_at", "trashed_at", "account", "size_bytes", "versions_bytes", "allow")
 		if f, ok := m["files"].(map[string]any); ok {
 			fmt.Fprintf(a.stdout, "files: %s stored, %s bytes (max %s MB per file, %s MB per page)\n",
 				a.str(f, "count"), a.str(f, "bytes"), a.str(f, "max_file_mb"), a.str(f, "max_page_mb"))

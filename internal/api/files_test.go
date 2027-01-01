@@ -145,4 +145,11 @@ func TestAllowAndSizes(t *testing.T) {
 	if code, _ = e.json("GET", "/api/v1/pages/a/versions/9/files", nil); code != 404 {
 		t.Errorf("missing version: %d", code)
 	}
+
+	// A second version that shares index.html: the shared file counts once.
+	code, m = e.publish(map[string]any{"slug": "a"}, targz(t, map[string]string{"index.html": helloHTML, "app.js": "22"}))
+	if code != 201 || m["version"] != float64(2) || m["size_bytes"] != float64(len(helloHTML)+2) ||
+		m["versions_bytes"] != float64(len(helloHTML)+3) {
+		t.Errorf("all versions size: %d %v", code, m)
+	}
 }

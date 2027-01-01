@@ -208,9 +208,10 @@ type pageOut struct {
 
 	ViewerComments bool `json:"viewer_comments"`
 
-	SizeBytes int64    `json:"size_bytes"` // the current version's files
-	Allow     []string `json:"allow"`      // app permissions (D44)
-	Files     filesOut `json:"files"`      // stored files: usage and limits (D45, D46)
+	SizeBytes     int64    `json:"size_bytes"`     // the current version's files
+	VersionsBytes int64    `json:"versions_bytes"` // all versions, identical files counted once
+	Allow         []string `json:"allow"`          // app permissions (D44)
+	Files         filesOut `json:"files"`          // stored files: usage and limits (D45, D46)
 }
 
 type publishOut struct {
@@ -292,6 +293,9 @@ func (a *API) buildPage(ctx context.Context, p db.Page, labels map[int64]string,
 			return out, err
 		}
 		out.Kind, out.SizeBytes = v.Kind, v.SizeBytes
+		if out.VersionsBytes, err = a.deps.DB.VersionsUsage(ctx, p.ID); err != nil {
+			return out, err
+		}
 	}
 	out.Allow = strings.Fields(p.Allow)
 	if out.Allow == nil {

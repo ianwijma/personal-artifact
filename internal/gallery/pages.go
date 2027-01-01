@@ -32,9 +32,10 @@ type pageView struct {
 
 	ViewerComments bool `json:"viewer_comments"`
 
-	SizeBytes int64    `json:"size_bytes"`
-	Allow     []string `json:"allow"`
-	Files     struct {
+	SizeBytes     int64    `json:"size_bytes"`
+	VersionsBytes int64    `json:"versions_bytes"`
+	Allow         []string `json:"allow"`
+	Files         struct {
 		Count           int64 `json:"count"`
 		Bytes           int64 `json:"bytes"`
 		MaxFileMB       int64 `json:"max_file_mb"`

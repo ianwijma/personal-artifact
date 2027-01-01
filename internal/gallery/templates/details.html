@@ -3,7 +3,7 @@
 <p><a class="back" href="/">&larr; Pages</a></p>
 <section class="hero">
 <h1>{{$p.Title}}</h1>
-<div class="facts"><span class="pill"><code>{{$p.Slug}}</code></span><span class="pill">version <b>{{$p.Version}}</b></span><span class="pill">account <b>{{$p.Account}}</b></span><span class="pill">updated <b>{{short $p.UpdatedAt}}</b></span><span class="pill">page <b>{{size $p.SizeBytes}}</b></span><span class="pill">stored files <b>{{size $p.Files.Bytes}}</b></span><span class="pill ac">{{$p.ShareMode}}</span></div>
+<div class="facts"><span class="pill"><code>{{$p.Slug}}</code></span><span class="pill">version <b>{{$p.Version}}</b></span><span class="pill">account <b>{{$p.Account}}</b></span><span class="pill">updated <b>{{short $p.UpdatedAt}}</b></span><span class="pill">page <b>{{size $p.SizeBytes}}</b></span><span class="pill">all versions <b>{{size $p.VersionsBytes}}</b></span><span class="pill">stored files <b>{{size $p.Files.Bytes}}</b></span><span class="pill ac">{{$p.ShareMode}}</span></div>
 {{if not $p.TrashedAt}}<div class="hacts"><a class="btn p" href="/page/{{path $p.Slug}}">Open page</a><a class="btn" href="/page/{{path $p.Slug}}?comments=1">Review and comment</a><a class="btn" href="/embed/{{path $p.Slug}}/?_pa=print" target="_blank" rel="noopener">Print / save as PDF</a></div>{{end}}
 </section>
 

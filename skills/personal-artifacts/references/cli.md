@@ -56,8 +56,8 @@ Server-side only: `pa serve`, `pa admin token create --label L`, `pa admin hash-
 ## Shapes
 
 Publish result / `Page` core fields:
-`slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, share_expires_at?, expires_at, trashed_at, tags, account, updated_at, views_30d, views_total, last_viewed_at, size_bytes, allow, files, warnings?`.
-`size_bytes` is the size of the current version. `allow` is the list of server storage switches that are on (`data`, `files`). `files` is `{enabled, count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` for the files the page stored.
+`slug, url, version, created, kind (html|markdown|site), title, share_mode, secret_url?, share_expires_at?, expires_at, trashed_at, tags, account, updated_at, views_30d, views_total, last_viewed_at, size_bytes, versions_bytes, allow, files, warnings?`.
+`size_bytes` is the size of the current version, `versions_bytes` the disk use of all versions together (identical files count once). `allow` is the list of server storage switches that are on (`data`, `files`). `files` is `{enabled, count, bytes, max_file_mb, max_page_mb, custom_file_limit, custom_page_limit}` for the files the page stored.
 `url` is `<server>/page/<slug>` (framed view; bare content is `/embed/<slug>/`). `created:false` means no new version (exit 0); a change of only title, tags or expiry still updates the page.
 
 Share modes: `private` (owner only), `link` (secret URL), `password`, `public`.

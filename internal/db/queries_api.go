@@ -79,6 +79,16 @@ func (d *DB) CountVersions(ctx context.Context, pageID int64) (int, error) {
 	return n, err
 }
 
+// VersionsUsage returns the total size of all versions of a page. Versions share
+// identical files on disk, so each distinct file counts once.
+func (d *DB) VersionsUsage(ctx context.Context, pageID int64) (int64, error) {
+	var n int64
+	err := d.QueryRowContext(ctx, `SELECT COALESCE(SUM(size), 0) FROM (
+		SELECT DISTINCT f.blob_sha256, f.size FROM versions v JOIN version_files f ON f.version_id = v.id WHERE v.page_id = ?)`,
+		pageID).Scan(&n)
+	return n, err
+}
+
 // PublishParams is one publish or rollback, stored in a single transaction.
 type PublishParams struct {
 	PageID    int64  // 0 = create the page first
