@@ -11,7 +11,7 @@
 </head>
 <body class="app">
 <aside>
-<div class="brand"><img class="logo" src="{{static "icon.svg"}}" width="28" height="28" alt="">Personal Artifacts</div>
+<a class="brand" href="/" title="Overview"><img class="logo" src="{{static "icon.svg"}}" width="28" height="28" alt="">Personal Artifacts</a>
 <nav>
 <a href="/"{{if eq .Nav "pages"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>Pages</a>
 <a href="/trash"{{if eq .Nav "trash"}} class="on" aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Trash</a>
