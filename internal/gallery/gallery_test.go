@@ -351,6 +351,11 @@ func TestDetailsTrashRestore(t *testing.T) {
 	if _, body = e.get(c, "/?sort=created"); !strings.Contains(body, `<option value="created" selected>`) || !strings.Contains(body, "Created 2") {
 		t.Errorf("sort by created: %q", body)
 	}
+	for sort, want := range map[string]string{"size": "</b> page", "disk": "</b> on disk", "expires": "Never expires", "title": "Updated 2", "views30": "Updated 2"} {
+		if _, body = e.get(c, "/?sort="+sort); !strings.Contains(body, `<option value="`+sort+`" selected>`) || !strings.Contains(body, want) {
+			t.Errorf("sort by %s: %q", sort, body)
+		}
+	}
 
 	if _, body = e.get(c, "/details/alpha-page"); !strings.Contains(body, "No data stored") {
 		t.Errorf("data panel missing")

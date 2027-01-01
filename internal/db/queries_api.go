@@ -15,9 +15,14 @@ type PageQuery struct {
 	Query   string // substring of slug, title or a tag
 	Account string // label of the creating token; "owner" = created by the owner
 	Trashed bool
-	Sort    string // "" or "updated" = newest update first; "created" = newest page first; "views" = most views; "viewed" = last viewed
-	Limit   int    // 0 = no limit
-	Offset  int
+	// Sort: "" or "updated" = newest update first; "created" = newest page first;
+	// "views" = most views; "views30" = most views since ViewsFrom; "viewed" = last
+	// viewed; "size" = largest current version; "disk" = largest total of all
+	// versions plus stored files; "title" = A to Z; "expires" = expires soonest.
+	Sort      string
+	ViewsFrom string // first day (2006-01-02) counted by Sort "views30"
+	Limit     int    // 0 = no limit
+	Offset    int
 }
 
 // ListPagesQuery lists pages, most recently updated first unless Sort says otherwise.
@@ -50,6 +55,22 @@ func (d *DB) ListPagesQuery(ctx context.Context, f PageQuery) ([]Page, error) {
 		order = "views_total DESC, updated_at DESC, id DESC"
 	case "viewed":
 		order = "last_viewed_at IS NULL, last_viewed_at DESC, id DESC"
+	case "views30":
+		order = `(SELECT COALESCE(SUM(d.views), 0) FROM page_views_daily d WHERE d.page_id = pages.id AND d.day >= ?) DESC,
+			updated_at DESC, id DESC`
+		args = append(args, f.ViewsFrom)
+	case "size":
+		order = `(SELECT v.size_bytes FROM versions v WHERE v.page_id = pages.id AND v.number = pages.current_version) DESC,
+			updated_at DESC, id DESC`
+	case "disk": // the same sums as VersionsUsage and the page's stored files
+		order = `(SELECT COALESCE(SUM(b.size), 0) FROM (SELECT DISTINCT f.blob_sha256, f.size
+				FROM versions v JOIN version_files f ON f.version_id = v.id WHERE v.page_id = pages.id) b)
+			+ (SELECT COALESCE(SUM(s.size), 0) FROM page_files s WHERE s.page_id = pages.id) DESC,
+			updated_at DESC, id DESC`
+	case "title":
+		order = "title COLLATE NOCASE, id DESC"
+	case "expires":
+		order = "expires_at IS NULL, expires_at, updated_at DESC, id DESC"
 	}
 	q := `SELECT ` + pageCols + ` FROM pages WHERE ` + strings.Join(where, " AND ") + ` ORDER BY ` + order
 	if f.Limit > 0 {

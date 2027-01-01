@@ -27,10 +27,11 @@ func (a *API) listPages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch s := q.Get("sort"); s {
-	case "", "updated", "created", "views", "viewed":
+	case "", "updated", "created", "views", "views30", "viewed", "size", "disk", "title", "expires":
 		f.Sort = s
+		f.ViewsFrom = stats.Day(a.deps.Now().AddDate(0, 0, -29)) // like views_30d
 	default:
-		invalid("invalid_sort", "sort must be updated, created, views or viewed").write(w)
+		invalid("invalid_sort", "sort must be updated, created, views, views30, viewed, size, disk, title or expires").write(w)
 		return
 	}
 	limit := 50
